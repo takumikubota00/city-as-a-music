@@ -1,0 +1,2242 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="theme-color" content="#011961" />
+<title>city as a music — 本郷 × 銀座</title>
+<meta name="description" content="本郷通りと銀座中央通りの街並みを音符に置き換え、街路樹・看板・電柱を入れ替えながらアイレベルで都市を聴く作品。" />
+
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700;900&display=swap" />
+
+<style>
+:root{
+  --navy:#011961; --navy-deep:#000B33; --navy-glass:rgba(1,16,64,.82);
+  --paper:#fff; --hongo:#4fd9a6; --ginza:#f5b33c;
+  --line:rgba(255,255,255,.16); --line-mid:rgba(255,255,255,.30);
+  --muted:rgba(255,255,255,.62); --playhead:#ff2a2a;
+  --mark:#ff7a1a;        /* 藍色 #011961 の補色。要素の枠の色 */
+    --rail-h:52px;
+  --font:"Zen Kaku Gothic New","Hiragino Sans","Hiragino Kaku Gothic ProN",
+         "Noto Sans JP","Yu Gothic",system-ui,-apple-system,sans-serif;
+  --ease:cubic-bezier(.2,.8,.2,1);
+}
+*,*::before,*::after{ box-sizing:border-box; }
+html,body{
+  margin:0; height:100%; overflow:hidden; background:var(--navy-deep); color:var(--paper);
+  font-family:var(--font); font-weight:500; -webkit-font-smoothing:antialiased;
+  font-variant-numeric:tabular-nums; overscroll-behavior:none; touch-action:manipulation;
+}
+button{ font:inherit; color:inherit; background:none; border:0; cursor:pointer; }
+:focus-visible{ outline:2px solid var(--paper); outline-offset:2px; }
+@media (prefers-reduced-motion:reduce){ *{ transition-duration:.01ms !important; } }
+
+/* ---------- 映像 ---------- */
+#stage{ position:fixed; inset:0; overflow:hidden; background:#9a9a96; transition:background-color .2s linear; }
+#track{ position:absolute; inset:0; transform:translate3d(0,0,0); will-change:transform; }
+#track img{
+  position:absolute; user-select:none; -webkit-user-drag:none; pointer-events:none;
+  opacity:0; visibility:hidden; transition:opacity .16s linear, visibility 0s linear .16s;
+}
+#track img.on{ opacity:1; visibility:visible; transition:opacity .16s linear; }
+.lay-bg{ z-index:1; } .lay-patch{ z-index:2; } .lay-cut{ z-index:3; }
+
+/* 要素のハイライト */
+#marks{ position:absolute; inset:0; z-index:5; pointer-events:none; display:none; }
+body.marks-on #marks{ display:block; }
+.mark{
+  --c:var(--mark);
+  position:absolute; border:1.5px solid var(--c); border-radius:1px;
+  opacity:.4; box-shadow:0 0 0 1px rgba(0,0,0,.35);
+  transition:opacity .07s linear, border-width .07s linear,
+             background-color .07s linear, box-shadow .07s linear;
+}
+/* 赤い線がこの枠を通っている間だけ光る。
+   線が枠を横切る時間は 枠の横幅 ÷ 全幅 × 1周 なので、
+   その要素の音が鳴るべき長さとちょうど同じになります。 */
+/* 枠の色は出どころの通りの色。操作画面の「本郷」「銀座」と同じ色 */
+.mark.from-hongo{ --c:var(--hongo); }
+.mark.from-ginza{ --c:var(--ginza); }
+.mark.hot{
+  opacity:1; border-width:3px; background:color-mix(in srgb, var(--c) 22%, transparent);
+  box-shadow:0 0 0 1px rgba(0,0,0,.55), 0 0 26px var(--c),
+             inset 0 0 18px color-mix(in srgb, var(--c) 40%, transparent);
+}
+
+/* 持ち出した要素（地面にそろえるもの）を1本ずつ置く層 */
+.lay-sprites{ position:absolute; inset:0; z-index:3; display:none; pointer-events:none; }
+.lay-sprites.on{ display:block; }
+.lay-sprites > div{ position:absolute; background-repeat:no-repeat; }
+
+/* 背景の音の波形（矩形） */
+.wave{ position:absolute; overflow:visible; pointer-events:none; }
+.wave path, .wave line{ vector-effect:non-scaling-stroke; shape-rendering:crispEdges; }
+.wave-axis{ stroke:currentColor; stroke-width:1; opacity:.35; }
+.wave-base{ fill:currentColor; fill-opacity:.07; stroke:currentColor; stroke-opacity:.35; stroke-width:1; }
+.wave-lit{ fill:currentColor; fill-opacity:.42; stroke:currentColor; stroke-width:1.5; }
+.wave-now{ fill:currentColor; fill-opacity:.65; stroke:#fff; stroke-width:2;
+  filter:drop-shadow(0 0 6px currentColor); }
+
+/* 確認モード（check.html）の凡例 */
+#checkBanner{
+  position:fixed; left:50%; top:62px; translate:-50% 0; z-index:60; display:none;
+  background:rgba(0,0,0,.72); border:1px solid var(--line-mid); border-radius:10px;
+  padding:8px 14px; font-size:12px; line-height:1.7; letter-spacing:.03em; max-width:calc(100vw - 32px);
+}
+body.check #checkBanner{ display:block; }
+#checkBanner b{ color:#ffd84a; margin-right:.6em; }
+#checkBanner span{ white-space:nowrap; margin-right:1em; }
+#checkBanner .meter{ display:inline-flex; align-items:center; gap:5px; }
+#checkBanner .meter i{ width:9px; height:9px; border-radius:50%; background:#ffd84a; opacity:.15;
+  box-shadow:0 0 8px #ffd84a; transition:opacity .05s linear; }
+#checkBanner .meter small{ font-size:inherit; }
+#checkBanner .meter-note{ font-size:10.5px; opacity:.65; }
+#checkBanner .lat{ display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-top:4px; pointer-events:auto; }
+#checkBanner .lat input{ width:160px; accent-color:#ffd84a; }
+#checkBanner .lat output{ font-variant-numeric:tabular-nums; min-width:4.5em; }
+#checkBanner .lat em{ font-style:normal; opacity:.7; font-size:11px; }
+
+/* アイレベル（道路線）の目安。ふだんは出さない */
+#eyeline{
+  position:fixed; left:0; right:0; height:1px; background:rgba(255,255,255,.55);
+  box-shadow:0 0 0 1px rgba(0,0,0,.35); z-index:38; pointer-events:none; display:none;
+}
+body.show-eyeline #eyeline{ display:block; }
+
+#playhead{
+  position:fixed; top:0; bottom:0; left:0; width:3px; margin-left:-1.5px;
+  background:var(--playhead);
+  box-shadow:0 0 0 1px rgba(255,255,255,.55), 0 0 18px rgba(255,42,42,.45);
+  z-index:40; pointer-events:none;
+}
+#playhead::before,#playhead::after{ content:""; position:absolute; left:50%; translate:-50% 0;
+  border:7px solid transparent; }
+#playhead::before{ top:0; border-top:9px solid var(--playhead); }
+#playhead::after{ bottom:0; border-bottom:9px solid var(--playhead); }
+body.no-playhead #playhead{ display:none; }
+
+#loopFade{ position:fixed; inset:0; background:#000; opacity:0;
+  transition:opacity .45s ease; z-index:45; pointer-events:none; }
+
+/* ---------- 上部レール ---------- */
+#rail{
+  position:fixed; top:0; left:0; right:0;
+  height:calc(var(--rail-h) + env(safe-area-inset-top));
+  padding:env(safe-area-inset-top) 14px 0 16px;
+  display:flex; align-items:center; gap:14px;
+  background:linear-gradient(var(--navy-glass), rgba(1,16,64,.55));
+  backdrop-filter:blur(16px); -webkit-backdrop-filter:blur(16px);
+  border-bottom:1px solid var(--line); z-index:60;
+  transition:transform .35s var(--ease), opacity .25s linear;
+}
+.mark{ display:flex; align-items:baseline; gap:9px; min-width:0; }
+.mark b{ font-weight:900; font-size:16px; letter-spacing:.14em; white-space:nowrap; }
+.mark b i{ font-style:normal; opacity:.45; margin:0 2px; font-weight:400; }
+.mark span{ font-size:11px; color:var(--muted); letter-spacing:.06em;
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.rail-gap{ flex:1 1 auto; }
+.icon{ width:36px; height:36px; display:grid; place-items:center; flex:0 0 auto;
+  border:1px solid var(--line); border-radius:3px; transition:.15s; }
+.icon:hover:not(:disabled){ background:rgba(255,255,255,.09); border-color:var(--line-mid); }
+.icon:disabled{ opacity:.32; cursor:default; }
+.icon[aria-pressed="true"]{ background:var(--paper); color:var(--navy); border-color:var(--paper); }
+.icon svg{ width:17px; height:17px; fill:none; stroke:currentColor; stroke-width:1.6;
+  stroke-linecap:round; stroke-linejoin:round; }
+.lang{ display:flex; border:1px solid var(--line); border-radius:3px; overflow:hidden; flex:0 0 auto; }
+.lang button{ padding:0 11px; height:36px; font-size:12px; font-weight:700;
+  letter-spacing:.1em; color:var(--muted); transition:.15s; }
+.lang button[aria-pressed="true"]{ background:var(--paper); color:var(--navy); }
+
+/* ---------- 右上：全体ディスプレイ ---------- */
+#mini{
+  position:fixed; right:14px; z-index:58;
+  top:calc(var(--rail-h) + env(safe-area-inset-top) + 12px);
+  width:clamp(220px, 32vw, 460px);
+  padding:7px 8px 8px; border:1px solid var(--line);
+  background:var(--navy-glass); backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px);
+  transition:transform .35s var(--ease), opacity .25s linear;
+}
+#miniHead{
+  display:flex; justify-content:space-between; align-items:baseline; gap:8px;
+  font-size:10.5px; letter-spacing:.08em; color:var(--muted); margin-bottom:6px;
+}
+#miniHead b{ color:var(--paper); font-weight:700; font-size:11.5px; letter-spacing:.04em; }
+#miniStrip{
+  position:relative; width:100%; background:#fff; background-repeat:no-repeat;
+  background-size:100% 100%; cursor:pointer; overflow:hidden;
+}
+#scoreRoll{ display:none; width:100%; height:100%; background:#121d39; }
+body.score #scoreRoll{ display:block; }
+body.score #miniWin{ display:none; }
+body.score #miniStrip{ min-height:44px; }
+body.score #miniName{ white-space:normal; }
+#miniCut{ position:absolute; top:0; bottom:0; right:0;
+  background:repeating-linear-gradient(45deg,rgba(0,0,0,.45) 0 4px,rgba(0,0,0,.2) 4px 8px);
+  pointer-events:none; }
+#miniWin{ position:absolute; top:0; bottom:0; border:1px solid #fff;
+  background:rgba(255,255,255,.14); box-shadow:0 0 0 9999px rgba(1,11,51,.5); pointer-events:none; }
+#miniHead2{ position:absolute; top:-2px; bottom:-2px; width:2px; margin-left:-1px;
+  background:var(--playhead); pointer-events:none; }
+body.ui-hidden #mini{ transform:translateX(calc(100% + 20px)); opacity:0; pointer-events:none; }
+
+/* ---------- 下部コンソール ---------- */
+#console{
+  position:fixed; left:0; right:0; bottom:0; z-index:60;
+  padding:12px 16px calc(12px + env(safe-area-inset-bottom));
+  background:linear-gradient(rgba(1,16,64,.55), var(--navy-glass) 38%);
+  backdrop-filter:blur(16px); -webkit-backdrop-filter:blur(16px);
+  border-top:1px solid var(--line); display:grid; gap:11px;
+  transition:transform .35s var(--ease), opacity .25s linear;
+}
+body.ui-hidden #rail{ transform:translateY(-105%); opacity:0; pointer-events:none; }
+body.ui-hidden #console{ transform:translateY(105%); opacity:0; pointer-events:none; }
+
+.scrub{ display:grid; grid-template-columns:1fr auto; gap:14px; align-items:center; }
+#bar{ position:relative; height:16px; display:flex; align-items:center; cursor:pointer; }
+#bar::before{ content:""; position:absolute; left:0; right:0; height:2px; background:var(--line-mid); }
+#barFill{ position:absolute; left:0; top:7px; height:2px; background:var(--paper); }
+#barKnob{ position:absolute; top:2.5px; width:11px; height:11px; margin-left:-5.5px;
+  border-radius:50%; background:var(--paper); }
+.clock{ font-size:13px; letter-spacing:.06em; color:var(--muted); white-space:nowrap; }
+.clock b{ color:var(--paper); font-weight:700; }
+
+.channels{ display:grid; gap:8px; grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); }
+.ch{ display:grid; grid-template-columns:1fr auto; align-items:center; gap:10px;
+  padding:7px 8px 7px 11px; border:1px solid var(--line); border-radius:3px;
+  background:rgba(255,255,255,.04); }
+.ch.ch-bg{ background:rgba(255,255,255,.09); }
+.ch-name{ display:grid; gap:1px; min-width:0; }
+.ch-name b{ font-size:13.5px; font-weight:700; letter-spacing:.02em; }
+.ch-name span{ font-size:10.5px; color:var(--muted); letter-spacing:.04em; }
+
+.seg{ position:relative; display:flex; flex:0 0 auto; border:1px solid var(--line-mid);
+  border-radius:999px; padding:2px; background:rgba(0,0,0,.28); }
+.seg-thumb{ position:absolute; top:2px; left:2px; bottom:2px; border-radius:999px;
+  background:var(--hongo); transition:transform .22s var(--ease), background .22s var(--ease);
+  pointer-events:none; }
+.seg button{ position:relative; z-index:1; min-width:58px; height:28px; font-size:12px;
+  font-weight:700; letter-spacing:.04em; color:var(--muted); transition:color .18s; }
+.seg button[aria-checked="true"]{ color:var(--navy-deep); }
+/* 本郷・銀座のボタンは、選ばれていないときもその通りの色で書く（枠の色と同じ） */
+.channels .seg button[data-place]{ color:color-mix(in srgb, var(--c) 75%, transparent); }
+.channels .seg button[data-place][aria-checked="true"]{ color:var(--navy-deep); }
+#soundMode .seg-thumb{ background:var(--paper); }
+#speed .seg-thumb{ background:var(--paper); }
+#speed button, #soundMode button{ min-width:auto; height:34px; padding:0 14px; }
+#speed button b, #soundMode button b{ display:block; font-size:12px; font-weight:700; line-height:1.15; }
+#speed button em, #soundMode button em{ display:block; font-style:normal; font-size:9.5px; opacity:.72; letter-spacing:.08em; }
+
+.transport{ display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+.btn{ height:38px; padding:0 16px; border-radius:3px; border:1px solid var(--line-mid);
+  font-size:13px; font-weight:700; letter-spacing:.04em; display:inline-flex;
+  align-items:center; gap:8px; transition:.15s; }
+.btn:hover{ background:rgba(255,255,255,.1); }
+.btn-key{ background:var(--paper); color:var(--navy); border-color:var(--paper); min-width:118px; }
+.btn-key:hover{ background:#e6ecff; }
+.btn svg{ width:14px; height:14px; fill:currentColor; }
+.preset{ height:38px; padding:0 12px; border-radius:3px; border:1px dashed var(--line-mid);
+  font-size:12px; color:var(--muted); transition:.15s; }
+.preset:hover{ color:var(--paper); border-style:solid; }
+.preset i{ display:inline-block; width:7px; height:7px; border-radius:50%; margin-right:6px; }
+#busy{ font-size:11.5px; color:var(--muted); letter-spacing:.06em; }
+#busy:empty{ display:none; }
+.vol{ display:flex; align-items:center; gap:9px; margin-left:auto; }
+#muteBtn svg{ width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:1.6;
+  stroke-linecap:round; stroke-linejoin:round; }
+#muteBtn[aria-pressed="true"]{ background:none; color:var(--muted); border-color:var(--line); }
+#muteBtn[aria-pressed="false"]{ background:var(--paper); color:var(--navy); border-color:var(--paper); }
+input[type="range"]{ -webkit-appearance:none; appearance:none; width:108px; height:22px;
+  background:none; cursor:pointer; }
+input[type="range"]::-webkit-slider-runnable-track{ height:2px; background:var(--line-mid); }
+input[type="range"]::-moz-range-track{ height:2px; background:var(--line-mid); }
+input[type="range"]::-webkit-slider-thumb{ -webkit-appearance:none; width:13px; height:13px;
+  border-radius:50%; background:var(--paper); margin-top:-5.5px; }
+input[type="range"]::-moz-range-thumb{ width:13px; height:13px; border:0; border-radius:50%;
+  background:var(--paper); }
+
+/* ---------- 位置合わせパネル ---------- */
+#tune{
+  position:fixed; left:14px; z-index:70;
+  top:calc(var(--rail-h) + env(safe-area-inset-top) + 12px);
+  width:min(390px, calc(100vw - 28px)); max-height:calc(100vh - 220px); overflow:auto;
+  border:1px solid var(--line-mid); background:rgba(1,11,51,.93);
+  backdrop-filter:blur(14px); padding:14px 16px 16px; display:none;
+}
+body.tuning #tune{ display:block; }
+#tune h3{ margin:0 0 3px; font-size:13px; font-weight:700; letter-spacing:.06em; }
+#tune .hint{ margin:0 0 14px; font-size:11px; line-height:1.8; color:var(--muted); }
+.tgroup{ border-top:1px solid var(--line); padding-top:11px; margin-top:11px; }
+.tgroup > b{ font-size:12px; font-weight:700; letter-spacing:.05em; display:block; margin-bottom:8px; }
+.trow{ display:grid; grid-template-columns:58px 1fr 68px; gap:9px; align-items:center;
+  margin-bottom:7px; font-size:11px; color:var(--muted); }
+.trow input[type="range"]{ width:100%; }
+.tsub{ font-size:10.5px; color:var(--muted); margin:11px 0 6px; letter-spacing:.05em; }
+.trow input[type="number"]{
+  width:100%; height:26px; padding:0 6px; font:inherit; font-size:11px;
+  background:rgba(0,0,0,.35); color:var(--paper); border:1px solid var(--line-mid); border-radius:3px;
+}
+#tuneOut{
+  width:100%; height:112px; margin-top:12px; padding:8px; resize:vertical;
+  font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:10.5px; line-height:1.6;
+  background:rgba(0,0,0,.45); color:#bfe9ff; border:1px solid var(--line); border-radius:3px;
+}
+#tune .trow-btns{ display:flex; gap:8px; margin-top:10px; }
+#tune .trow-btns button{ flex:1; height:32px; border:1px solid var(--line-mid);
+  border-radius:3px; font-size:11.5px; font-weight:700; }
+#tune .trow-btns button:hover{ background:rgba(255,255,255,.1); }
+
+/* ---------- 情報シート ---------- */
+#sheet{ position:fixed; inset:0; z-index:80; display:grid; place-items:center; padding:20px;
+  background:rgba(0,6,26,.72); backdrop-filter:blur(8px); opacity:0; pointer-events:none;
+  transition:opacity .25s; }
+#sheet.open{ opacity:1; pointer-events:auto; }
+.sheet-box{ width:min(980px,100%); max-height:min(86vh,860px); overflow:auto;
+  background:var(--navy); border:1px solid var(--line-mid);
+  padding:28px clamp(20px,4vw,40px) 34px; transform:translateY(10px);
+  transition:transform .3s var(--ease); }
+#sheet.open .sheet-box{ transform:none; }
+.sheet-head{ display:flex; align-items:flex-start; gap:16px; margin-bottom:22px; }
+.sheet-head h2{ margin:0; font-size:22px; font-weight:900; letter-spacing:.06em; }
+.sheet-head p{ margin:6px 0 0; font-size:13px; line-height:1.85; color:var(--muted); max-width:62ch; }
+.places{ display:grid; gap:22px; grid-template-columns:repeat(auto-fit,minmax(280px,1fr)); }
+.place{ border-top:2px solid var(--pc,var(--paper)); padding-top:14px; }
+.place h3{ margin:0 0 4px; font-size:15px; font-weight:700; letter-spacing:.05em; }
+.place .geo{ font-size:11px; color:var(--muted); letter-spacing:.08em; }
+.place p{ font-size:13px; line-height:1.9; margin:11px 0 13px; max-width:46ch; }
+.place a{ font-size:12px; color:var(--pc,var(--paper)); text-decoration:none;
+  border-bottom:1px solid currentColor; padding-bottom:2px; }
+.keys{ margin-top:26px; border-top:1px solid var(--line); padding-top:18px; }
+.keys h4{ margin:0 0 11px; font-size:12px; font-weight:700; letter-spacing:.12em; color:var(--muted); }
+.keys ul{ list-style:none; margin:0; padding:0; display:grid; gap:7px;
+  grid-template-columns:repeat(auto-fit,minmax(178px,1fr)); }
+.keys li{ font-size:12.5px; color:var(--muted); display:flex; gap:9px; align-items:center; }
+kbd{ display:inline-grid; place-items:center; min-width:24px; height:22px; padding:0 6px;
+  border:1px solid var(--line-mid); border-bottom-width:2px; border-radius:3px;
+  font-size:11px; font-family:inherit; font-weight:700; color:var(--paper); }
+#diag{ margin-top:18px; font-size:11.5px; line-height:1.9; color:#ffb4b4; }
+#diag:empty{ display:none; }
+#diag b{ display:block; color:var(--paper); margin-bottom:4px; }
+
+/* ---------- 起動 ---------- */
+#boot{ position:fixed; inset:0; z-index:100; display:grid; place-items:center; text-align:center;
+  padding:24px; background:var(--navy); transition:opacity .5s ease; }
+#boot.gone{ opacity:0; pointer-events:none; }
+#boot .art{ position:absolute; inset:0; background-size:cover; background-position:center;
+  opacity:.16; filter:saturate(0); }
+.boot-in{ position:relative; display:grid; gap:26px; justify-items:center; }
+.boot-in h1{ margin:0; font-size:clamp(26px,6vw,46px); font-weight:900;
+  letter-spacing:.2em; line-height:1.25; }
+.boot-in h1 i{ font-style:normal; opacity:.4; font-weight:400; }
+.boot-in p{ margin:0; font-size:13px; line-height:2; color:var(--muted); max-width:44ch; }
+.boot-warn{
+  display:flex; align-items:center; gap:10px; padding:10px 16px;
+  border:1px solid var(--line-mid); border-radius:3px;
+  font-size:12.5px; letter-spacing:.03em; color:var(--paper); background:rgba(255,255,255,.07);
+}
+.boot-warn svg{ width:17px; height:17px; flex:0 0 auto; fill:none; stroke:currentColor;
+  stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round; }
+.boot-btns{ display:flex; gap:12px; align-items:center; flex-wrap:wrap; justify-content:center; }
+#startMuted{
+  height:52px; padding:0 22px; border:1px solid var(--line-mid); border-radius:0;
+  font-size:12.5px; letter-spacing:.06em; color:var(--muted);
+  opacity:0; pointer-events:none; transition:opacity .35s, color .15s, border-color .15s;
+}
+#startMuted.ready{ opacity:1; pointer-events:auto; }
+#startMuted:hover{ color:var(--paper); border-color:var(--paper); }
+.bar{ width:min(300px,72vw); height:2px; background:rgba(255,255,255,.22); overflow:hidden; }
+.bar i{ display:block; height:100%; width:0%; background:var(--paper); transition:width .25s linear; }
+#bootNote{ font-size:11.5px; color:var(--muted); letter-spacing:.06em; min-height:1.2em; }
+#startBtn{ height:52px; padding:0 34px; background:var(--paper); color:var(--navy);
+  font-size:15px; font-weight:900; letter-spacing:.16em; display:inline-flex;
+  align-items:center; gap:12px; opacity:0; pointer-events:none;
+  transition:opacity .35s, transform .2s; }
+#startBtn.ready{ opacity:1; pointer-events:auto; }
+#startBtn:hover{ transform:translateY(-2px); }
+#startBtn svg{ width:15px; height:15px; fill:currentColor; }
+
+@media (max-width:860px){
+  #mini{ left:14px; right:14px; width:auto; }
+}
+@media (max-width:720px){
+  :root{ --rail-h:46px; }
+  .mark span{ display:none; }
+  .channels{ grid-template-columns:1fr 1fr; gap:6px; }
+  .ch{ padding:6px 6px 6px 9px; gap:6px; }
+  .ch-name b{ font-size:12px; }
+  .ch-name span{ display:none; }
+  .seg button{ min-width:44px; height:26px; font-size:11px; }
+  #speed button{ padding:0 10px; }
+  .preset{ display:none; }
+  .vol{ margin-left:0; }
+  .btn{ padding:0 13px; }
+  .btn-key{ min-width:0; flex:1 1 auto; justify-content:center; }
+}
+@media (max-height:520px){ #mini{ display:none; } }
+#bar, #miniStrip{ touch-action:none; }
+@media (max-width:720px), (max-height:520px){
+  #rail, #console{ padding-left:max(8px, env(safe-area-inset-left)); padding-right:max(8px, env(safe-area-inset-right)); }
+  #rail{ gap:4px; }
+  #rail .mark b{ font-size:clamp(11px,3.2vw,15px); letter-spacing:.02em; }
+  .lang button{ padding:0 6px; }
+  #rail .icon{ width:32px; height:34px; }
+  #console{ max-height:48dvh; overflow-y:auto; gap:6px; padding-top:6px; }
+  .transport{ gap:5px; }
+  #boot{ overflow-y:auto; align-items:safe center; }
+  .boot-in{ gap:12px; }
+  .channels{ grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .ch .seg button{ min-width:36px; }
+}
+</style>
+</head>
+
+<body>
+
+<div id="stage"><div id="track"></div></div>
+<div id="eyeline" aria-hidden="true"></div>
+<div id="playhead" aria-hidden="true"></div>
+<div id="loopFade" aria-hidden="true"></div>
+
+<header id="rail">
+  <div class="mark"><b>city as a music</b><span data-i18n="tagline"></span></div>
+  <div class="rail-gap"></div>
+  <div class="lang" role="group" aria-label="Language">
+    <button id="langJa" aria-pressed="true">JA</button>
+    <button id="langEn" aria-pressed="false">EN</button>
+  </div>
+  <button class="icon" id="infoBtn" data-i18n-title="info" aria-label="Information">
+    <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 7.6v.2"/></svg>
+  </button>
+  <button class="icon" id="markBtn" disabled aria-pressed="false" data-i18n-title="marks" aria-label="Highlight elements">
+    <svg viewBox="0 0 24 24"><path d="M4 8V4h4M20 8V4h-4M4 16v4h4M20 16v4h-4"/><rect x="9" y="9" width="6" height="6" rx="1"/></svg>
+  </button>
+  <button class="icon" id="uiBtn" aria-pressed="false" data-i18n-title="hideUi" aria-label="Hide interface">
+    <svg viewBox="0 0 24 24"><path d="M2 12s3.8-6.5 10-6.5S22 12 22 12s-3.8 6.5-10 6.5S2 12 2 12Z"/><circle cx="12" cy="12" r="2.6"/></svg>
+  </button>
+  <button class="icon" id="fsBtn" data-i18n-title="fullscreen" aria-label="Fullscreen">
+    <svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+  </button>
+</header>
+
+<!-- 右上：通り全体と、いまの立ち位置 -->
+<aside id="mini">
+  <div id="miniHead"><b id="miniName"></b><span id="miniPos"></span></div>
+  <div id="miniStrip"><canvas id="scoreRoll" width="1000" height="84" aria-hidden="true"></canvas><div id="miniCut"></div><div id="miniWin"></div><div id="miniHead2"></div></div>
+</aside>
+
+<section id="console">
+  <div class="scrub">
+    <div id="bar" role="slider" tabindex="0" aria-label="Position" aria-valuemin="0">
+      <div id="barFill"></div><div id="barKnob"></div>
+    </div>
+    <div class="clock"><b id="tNow">00:00</b> / <span id="tAll">01:24</span></div>
+  </div>
+
+  <div class="channels" id="channels"></div>
+
+  <div class="transport">
+    <button class="btn btn-key" id="playBtn">
+      <svg id="playIcon" viewBox="0 0 24 24"><path d="M7 4.5v15l13-7.5z"/></svg>
+      <span data-i18n="play"></span>
+    </button>
+    <button class="btn" id="stopBtn">
+      <svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="1"/></svg>
+      <span data-i18n="stop"></span>
+    </button>
+    <div class="seg" id="speed" role="radiogroup" aria-label="Speed"><span class="seg-thumb"></span></div>
+    <div class="seg" id="soundMode" role="radiogroup" aria-label="Sound"><span class="seg-thumb"></span></div>
+    <span id="presets" style="display:contents"></span>
+    <span id="busy"></span>
+    <div class="vol">
+      <button class="icon" id="muteBtn" aria-pressed="true" data-i18n-title="unmute" style="width:32px;height:32px">
+        <svg id="muteIcon" viewBox="0 0 24 24"></svg>
+      </button>
+      <input id="vol" type="range" min="0" max="1" step="0.01" value="0.8" aria-label="Volume" />
+    </div>
+  </div>
+</section>
+
+<!-- 位置合わせ（G キー） -->
+<aside id="tune">
+  <h3 data-i18n="tuneTitle"></h3>
+  <p class="hint" data-i18n="tuneHint"></p>
+  <div id="tuneBody"></div>
+  <textarea id="tuneOut" readonly spellcheck="false"></textarea>
+  <div class="trow-btns">
+    <button id="tuneCopy" data-i18n="tuneCopy"></button>
+    <button id="tuneReset" data-i18n="tuneReset"></button>
+  </div>
+</aside>
+
+<div id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+  <div class="sheet-box">
+    <div class="sheet-head">
+      <div><h2 id="sheetTitle" data-i18n="aboutTitle"></h2><p data-i18n="aboutBody"></p></div>
+      <div class="rail-gap"></div>
+      <button class="icon" id="sheetClose" aria-label="Close">
+        <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </div>
+    <div class="places" id="places"></div>
+    <div class="keys">
+      <h4 data-i18n="keysTitle"></h4>
+      <ul>
+        <li><kbd>Space</kbd><span data-i18n="kPlay"></span></li>
+        <li><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd><span data-i18n="kItem"></span></li>
+        <li><kbd>B</kbd><span data-i18n="kBg"></span></li>
+        <li><kbd>S</kbd><span data-i18n="kSpeed"></span></li>
+        <li><kbd>H</kbd><span data-i18n="kUi"></span></li>
+        <li><kbd>G</kbd><span data-i18n="kTune"></span></li>
+        <li><kbd>E</kbd><span data-i18n="kEye"></span></li>
+        <li><kbd>O</kbd><span data-i18n="kMark"></span></li>
+        <li><kbd>M</kbd><span data-i18n="kMute"></span></li>
+        <li><kbd>L</kbd><span data-i18n="kLang"></span></li>
+        <li><kbd>F</kbd><span data-i18n="kFs"></span></li>
+        <li><kbd>C</kbd><span data-i18n="kLine"></span></li>
+        <li><kbd>←</kbd><kbd>→</kbd><span data-i18n="kSeek"></span></li>
+      </ul>
+    </div>
+    <div id="diag"></div>
+  </div>
+</div>
+
+<div id="checkBanner" aria-live="polite">
+  <b data-ja="確認モード" data-en="Check mode"></b>
+  <span class="meter" data-kind="item1"><i></i><small data-ja="街路樹＝木琴" data-en="Trees = marimba"></small></span>
+  <span class="meter" data-kind="item2"><i></i><small data-ja="看板＝電子音（ピピピ）" data-en="Signs = beep"></small></span>
+  <span class="meter" data-kind="item3"><i></i><small data-ja="電柱＝ブザー" data-en="Poles = buzz"></small></span>
+  <div class="meter-note" data-ja="● は実際に音が出ている種類。● が点いているのに聞こえないときは、音量や出力先を確認してください"
+       data-en="● lights while that type is actually producing sound. If it lights but you hear nothing, check volume / output device"></div>
+  <div class="lat">
+    <label for="latRange" data-ja="光と音のずれ" data-en="Light vs sound"></label>
+    <input id="latRange" type="range" min="-0.3" max="0.5" step="0.01" value="0">
+    <output id="latOut">0.00 s</output>
+    <em data-ja="光が音より先に見えるなら右へ" data-en="Move right if the light comes before the sound"></em>
+  </div>
+</div>
+
+<div id="boot">
+  <div class="art" id="bootArt"></div>
+  <div class="boot-in">
+    <h1>city as a music</h1>
+    <p data-i18n="bootLead"></p>
+    <div class="boot-warn">
+      <svg viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 5.5v13L7.5 14.5H4z"/><path d="M16 9.2a4 4 0 0 1 0 5.6"/><path d="M18.6 6.6a7.6 7.6 0 0 1 0 10.8"/></svg>
+      <span data-i18n="soundWarn"></span>
+    </div>
+    <div class="bar"><i id="bootBar"></i></div>
+    <div id="bootNote"></div>
+    <div class="boot-btns">
+      <button id="startBtn">
+        <svg viewBox="0 0 24 24"><path d="M7 4.5v15l13-7.5z"/></svg>
+        <span data-i18n="startSound"></span>
+      </button>
+      <button id="startMuted" data-i18n="startQuiet"></button>
+    </div>
+  </div>
+</div>
+
+<script src="assets/common/elements.js?v=4" onerror="window.ELEMENTS=null"></script>
+<script src="assets/common/score.js?v=3"></script>
+<script src="assets/common/slicer.js?v=4" onerror="window.Slicer=null"></script>
+<script src="assets/common/checksynth.js?v=7" onerror="window.CheckSynth=null"></script>
+<script src="assets/common/ensemble.js?v=7" onerror="window.Ensemble=null"></script>
+<script>
+"use strict";
+/* ==================================================================
+   設定
+   ================================================================== */
+const CONFIG = {
+
+  assetDir: "assets/",
+
+  /* assets/ の中は要素ごとのフォルダに分けています（tools/organize_assets.py）。
+       building/  背景（建物の外形）と背景の音
+       tree/ sign/ pole/  各要素の画像と音（{dir} = CONFIG.items の dir）
+       common/    elements.js・buildings.js・slicer.js・ui-bg.jpg            */
+  naming: {
+    background:  "building/{place}_background.jpg",
+    patch:       "{dir}/{bg}_{item}_overlay_patch.webp",
+    cut:         "{dir}/{place}_{item}_overlay_cut.webp",
+    musicBg:     "building/{place}_music_bg_{speed}.mp3",
+    musicItem:   "{dir}/{place}_{item}_music_item_{speed}.mp3",
+    musicBgAlt:  "building/{place}_music_bg.mp3",
+    musicItemAlt:"{dir}/{place}_{item}_music_item.mp3",
+    uiImage:     "common/ui-bg.jpg"
+  },
+
+  speeds: [
+    { key:"walk", loop:84, label:{ ja:"歩く",   en:"Walk" }, note:{ ja:"× 1", en:"× 1" } },
+    { key:"bike", loop:42, label:{ ja:"自転車", en:"Bike" }, note:{ ja:"× 2", en:"× 2" } },
+    { key:"car",  loop:21, label:{ ja:"車",     en:"Car"  }, note:{ ja:"× 4", en:"× 4" } }
+  ],
+
+  fadeOnLoop: true,
+
+  /* ---- 要素の音を、要素の幅に合わせて鳴らす ------------------------
+     要素ごとの mp3 を音の立ち上がりごとの「粒」に切り分け（assets/common/slicer.js）、
+     粒を1つずつ、要素の枠の左端で鳴らしはじめて右端で止めます。
+     赤い線が枠に入った瞬間に鳴り、枠を抜けた瞬間に消えるので、
+     光っている要素と鳴っている音がいつも対応します。
+     速度を変えても、粒の音程は変わりません（鳴らす長さだけが変わる）。
+
+       sustain   枠が粒より長いとき "loop" = 粒をくり返して枠の端まで鳴らす
+                                    "once" = 1回だけ鳴らして自然に減衰させる
+       release   枠の右端で消すときのフェードの長さ（秒）
+       gap       これより短い間隔で続く音は、ひとつの粒にまとめる（秒）
+       threshold 立ち上がりとみなす強さ（0〜1）。粒が多すぎるときは上げる
+       maxLen    粒の最長（秒）
+     index.html を file:// で直接開いたときは、この方式は使えないので
+     mp3 をそのまま流します。                                           */
+  slicing: {
+    enabled: true,
+    sustain: "loop",
+    release: 0.06,
+    gap: 0.3, threshold: 0.15, minDist: 0.08, maxLen: 4, floorDb: 45
+  },
+
+  /* ---- 見え方の基準 ------------------------------------------------
+     reference  どの通りを基準にするか。この通りが画面の高さいっぱいになる
+     groundLine 道路線を画面のどの高さに置くか（0 = 上端, 1 = 下端）
+                ここがアイレベルの基準。両方の通りがこの線で揃います      */
+  /* 画像の位置と音の時刻は、1対1で対応させています。
+     画像の左端が 0 秒、右端が loop 秒。中央の赤い線がその時刻の場所を指します。
+     端では画像が止まり、代わりに赤い線が画面の端から端へ動きます。
+     （以前は端で 7.2 秒ずつ止めていましたが、止める長さは画面の横幅で
+       変わるべき値なので、窓の大きさによって音がずれていました）     */
+  view: {
+    reference: "hongo",
+    groundLine: 0.835,
+    zoom: 1,
+    audioOffset: 0,       // 音ぜんぶを前後にずらす（秒）。+ で音が先に出る
+    /* 映像を、スピーカーから実際に音が出るまでの遅れぶん遅らせる（秒）。
+       ブラウザが申告する遅れ（AudioContext.outputLatency）は自動で足すので、
+       ここは残りの手調整用。Bluetooth のイヤホンなどで映像が先に見えるときに + にする */
+    latency: 0,
+    /* 別の通りへ持ち出した要素（ground:true のもの = 街路樹・電柱）は、
+       下端を背景の通りの「歩道の線」に合わせて置く。歩道の線は、背景の通りの
+       ここに挙げた要素の下端を左右につないで作る */
+    groundFrom: ["item1"]
+  },
+
+  /* ---- 音の鳴らし方 -------------------------------------------------
+     mode   "ensemble" 通りごとの合奏（完成版）。要素ひとつひとつを合成した楽器で鳴らす
+            "mp3"      受け取った要素ごとの mp3 を粒に切って鳴らす
+            "check"    確認用。要素の種類ごとにはっきり違う音（check.html）
+            画面下の「合奏／録音／確認」でも切り替えられる。URL の ?sound=mp3 でも可
+     bgGain 背景の音（建物の外形）の大きさ。背景にも旋律があるので、大きいと
+            枠と関係のない音が目立って「対応していない」ように聞こえる。控えめに
+     checkBg 確認モードで背景の音を鳴らすか（false = 要素の音だけを聞く）           */
+  sound: { mode:"score", bgGain:0.25, scoreBgGain:0.50, itemGain:1.0, checkBg:false },
+
+  /* ---- 合奏の編成（assets/common/ensemble.js）-----------------------
+     機械音の編成。どの楽器も、枠の左端から右端まで同じ大きさで鳴り続ける持続音。
+     本郷 = なめらかに伸びる音、銀座 = 1/16 で細かく刻む電子音 なので、
+     要素を入れ替えると、その要素だけ「刻み方」と音色が変わる。
+     要素の種類は音域で分ける：街路樹 = 高い旋律、看板 = 中音の和音、電柱 = 低いベース。
+       scale   その通りが背景のときに使う音階（root = 主音の MIDI 番号）。
+               背景の音を解析した調に合わせてある（本郷 ≒ ホ短調、銀座 ≒ ニ長調）
+       range   その楽器の音域（MIDI 番号）。要素の高さ 10 m で 1 オクターブ上がる関係を
+               保ったまま、この範囲に収める
+       gain    楽器ごとの大きさ
+       stretch 高さの差を何倍に広げて音程にするか（省略時 1）。看板はどれも地面近くにあって
+               高さの差が小さく、同じ音ばかり続いて聞き取りにくいので 3 倍にしている
+     楽器の名前： hLead / hOrgan / hBass（本郷）  gLead / gStab / gBass（銀座）     */
+  ensemble: {
+    metersPerOctave: 10,
+    maxSustain: 3,            // 1トラックで同時に鳴らす数の上限（重なって濁らないように）
+    hongo: {
+      scale:{ root:64, steps:[0, 3, 5, 7, 10] },           // E マイナー・ペンタトニック
+      item1:{ instrument:"hLead",  range:[69, 88], gain:0.33 },
+      item2:{ instrument:"hOrgan", range:[60, 79], gain:0.42, stretch:3 },
+      item3:{ instrument:"hBass",  range:[40, 55], gain:0.30 }
+    },
+    ginza: {
+      scale:{ root:62, steps:[0, 2, 4, 7, 9] },            // D メジャー・ペンタトニック
+      item1:{ instrument:"gLead",  range:[69, 88], gain:0.65 },
+      item2:{ instrument:"gStab",  range:[60, 79], gain:0.60, stretch:3 },
+      item3:{ instrument:"gBass",  range:[40, 55], gain:0.45 }
+    }
+  },
+
+  /* ---- 背景の音の波形 ----------------------------------------------
+     bin 何秒ごとに大きさを測るか / levels 何段に丸めるか / range 何 dB を表示するか
+     top, height 画面のどこに描くか（画面の高さに対する割合） */
+  wave: { bin:0.35, levels:8, range:30, top:0.05, height:0.15 },
+  /* 上の groundLine と、下の各通りの layout は
+     tools/prepare_assets.py が実測して出した値です。
+     G キーのパネルで動かして、出てきた数値をここに貼り直せます。 */
+
+  places: {
+    hongo: {
+      key:"hongo",
+      label:{ ja:"本郷通り", en:"Hongo-dori" },
+      short:{ ja:"本郷",     en:"Hongo" },
+      color:"var(--hongo)",
+      roadColor:"#6A6C65",                    // 画像が届かない部分を埋める色（路面の平均色）
+      geo:{ lat:35.7076, lng:139.7594 },      // ★撮影の起点に書き換えてください
+      /* ---- 位置合わせ -------------------------------------------
+         ground  画像の中で道路線が来る高さ（0〜1）
+         scale   縦の倍率。1 = 基準の通りと同じ高さ
+         dy, dx  さらに上下・左右へずらす量。単位は基準画像の px
+                 （基準画像の高さ 856 px = 画面の高さ）
+         elementScale
+                 この通りの要素を、別の通りへ持ち出したときの大きさ。
+                 道路線を動かさずに縦だけ縮めます。±20% くらいまでなら
+                 見た目に違和感は出ません。
+         G キーでパネルを開くと、画面を見ながら数値を決められます     */
+      layout:{ ground:0.835, scale:1.0000, dy:0, dx:0, elementScale:1.00 },
+      about:{
+        ja:"文京区を南北に貫く通り。歩道の街路樹と中層のビルが同じリズムで反復し、"
+         + "建物の高さの変化はゆるやかで、音に置き換えると低く長い旋律になる。",
+        en:"A north–south street in Bunkyo City. Street trees and mid-rise blocks repeat "
+         + "at a steady pace, and the skyline changes slowly — a low, long line in sound."
+      }
+    },
+    ginza: {
+      key:"ginza",
+      label:{ ja:"銀座中央通り", en:"Ginza Chuo-dori" },
+      short:{ ja:"銀座",         en:"Ginza" },
+      color:"var(--ginza)",
+      roadColor:"#84807F",
+      geo:{ lat:35.6717, lng:139.7650 },      // ★撮影の起点に書き換えてください
+      layout:{ ground:0.835, scale:1.1542, dy:0, dx:0, elementScale:0.95 },
+      about:{
+        ja:"中央区銀座を貫く目抜き通り。街路樹は少なく、高さの揃った壁面に看板と照明が密に並ぶ。"
+         + "音に置き換えると、高い音が細かく刻まれる旋律になる。",
+        en:"The main avenue through Ginza. Few street trees; evenly capped façades carry dense "
+         + "signage and light — a high, finely subdivided line in sound."
+      }
+    }
+  },
+
+  /* dy は、その要素だけをさらに上下へずらす量（基準画像の px）。
+     切り抜き画像そのものの位置は tools/prepare_assets.py が白マスクと
+     突き合わせて直しているので、ここは 0 から始めて微調整に使います。
+     G キーのパネルから動かせます。 */
+  items: [
+    { key:"item1", dir:"tree", ground:true,  label:{ ja:"街路樹", en:"Street trees"  }, note:{ ja:"緑の位置",     en:"Where the green falls" },
+      dy:{ hongo:0, ginza:0 }, tOffset:{ hongo:0, ginza:0 } },
+    { key:"item2", dir:"sign", ground:false, label:{ ja:"看板",   en:"Signage"       }, note:{ ja:"文字の密度",   en:"Density of lettering" },
+      dy:{ hongo:0, ginza:0 }, tOffset:{ hongo:0, ginza:0 } },
+    { key:"item3", dir:"pole", ground:true,  label:{ ja:"電柱",   en:"Utility poles" }, note:{ ja:"垂直線の間隔", en:"Spacing of verticals" },
+      dy:{ hongo:0, ginza:0 }, tOffset:{ hongo:0, ginza:0 } }
+  ]
+};
+
+const REF_CANVAS_H = 856;   // dy / dx の単位になる、基準画像の高さ
+
+/* ==================================================================
+   文言
+   ================================================================== */
+const I18N = {
+  ja:{
+    tagline:"通りの輪郭を音符に置き換える",
+    bootLead:"本郷通りと銀座中央通りを、起点から道なりに撮影しました。建物の高さ・街路樹や"
+           + "看板の位置を読み取って音符に置き換えています。要素をどちらの通りのものにするか"
+           + "選ぶと、風景と音が同時に組み替わります。",
+    start:"はじめる", startSound:"音を出してはじめる", startQuiet:"消音ではじめる",
+    soundWarn:"この作品は音が出ます。音量にご注意ください。",
+    fileWarn:"ファイルを直接開いています。音のズレが出ることがあります（同梱の start-mac.command / start-windows.bat から開くと正確です）",
+    mute:"消音にする", unmute:"音を出す", marks:"鳴っている要素を光らせる",
+    loading:"素材を読み込んでいます",
+    silent:"音源が見つかりません。映像のみで再生します",
+    tapHint:"音が出ます。音量にご注意ください",
+    loadingSpeed:"この速度の音を読み込んでいます…",
+    play:"再生", pause:"一時停止", stop:"停止",
+    background:"背景", bgNote:"通り全体", allOf:"すべて",
+    info:"作品について", hideUi:"UIを隠す", showUi:"UIを表示", fullscreen:"全画面",
+    aboutTitle:"都市をきく",
+    aboutBody:"2つの通りを起点から道なりに撮影し、輪郭を1本の旋律に変換しています。"
+            + "歩く人の目の高さで見えるよう、2つの通りの道路線を同じ高さに揃えています。"
+            + "画面中央の赤い線が、いま鳴っている場所です。",
+    openMap:"地図で見る",
+    overview:"通り全体", here:"いまここ",
+    keysTitle:"キーボード操作",
+    kPlay:"再生 / 一時停止", kItem:"要素を入れ替え", kBg:"背景を入れ替え", kSpeed:"速度を変える",
+    kUi:"UIの表示 / 非表示", kTune:"位置合わせパネル", kEye:"道路線の目安",
+    kMark:"要素のハイライト", kMute:"消音の切り替え",
+    kLang:"言語を切り替え", kFs:"全画面", kLine:"中心線の表示", kSeek:"移動",
+    diagTitle:"読み込めなかったファイル",
+    tuneTitle:"位置合わせ",
+    tuneHint:"道路線が揃うように動かしてください。数値は下の枠に出ます。"
+           + "それを index.html の CONFIG に貼れば、次から初期値になります。",
+    tuneCopy:"数値をコピー", tuneReset:"もとに戻す", tuneCopied:"コピーしました"
+  },
+  en:{
+    tagline:"The outline of a street, rewritten as notes",
+    bootLead:"Two Tokyo streets — Hongo-dori and Ginza Chuo-dori — were photographed along the "
+           + "road from a starting point, then read as a score. Choose which street each element "
+           + "comes from and the view and the music recompose together.",
+    start:"Begin", startSound:"Begin with sound", startQuiet:"Begin muted",
+    soundWarn:"This piece plays sound. Mind your volume.",
+    fileWarn:"Opened as a local file, so the sound may drift. Use the included start-mac.command / start-windows.bat for accurate playback",
+    mute:"Mute", unmute:"Unmute", marks:"Highlight the sounding element",
+    loading:"Loading assets",
+    silent:"No audio files found. Playing picture only",
+    tapHint:"Sound will play. Mind your volume",
+    loadingSpeed:"Loading audio for this speed…",
+    play:"Play", pause:"Pause", stop:"Stop",
+    background:"Background", bgNote:"The street itself", allOf:"All",
+    info:"About", hideUi:"Hide interface", showUi:"Show interface", fullscreen:"Fullscreen",
+    aboutTitle:"Listening to a street",
+    aboutBody:"Both streets were photographed along the road from a starting point and their "
+            + "outlines converted into a single line of music. The road line of each street sits "
+            + "at the same height on screen, so the view stays at eye level. The red mark at the "
+            + "centre of the screen is the point currently sounding.",
+    openMap:"Open in map",
+    overview:"Whole street", here:"You are here",
+    keysTitle:"Keyboard",
+    kPlay:"Play / pause", kItem:"Swap elements", kBg:"Swap background", kSpeed:"Change speed",
+    kUi:"Show / hide interface", kTune:"Alignment panel", kEye:"Road line guide",
+    kMark:"Element highlight", kMute:"Mute / unmute",
+    kLang:"Switch language", kFs:"Fullscreen", kLine:"Centre mark", kSeek:"Jump",
+    diagTitle:"Files that failed to load",
+    tuneTitle:"Alignment",
+    tuneHint:"Move the sliders until the road lines match. The resulting values appear below — "
+           + "paste them into CONFIG in index.html to make them the defaults.",
+    tuneCopy:"Copy values", tuneReset:"Reset", tuneCopied:"Copied"
+  }
+};
+
+/* ==================================================================
+   下ごしらえ
+   ================================================================== */
+const PARAMS  = new URLSearchParams(location.search);
+/* 確認モード（check.html から開く）。mp3 の代わりに、要素の種類ごとに
+   はっきり違う合成音を、要素の枠の幅ぴったりに鳴らす。対応を確かめる用 */
+const CHECK   = PARAMS.get("check") === "1";
+const SOUND_MODES = [
+  { key:"score", label:{ ja:"楽譜", en:"Score" }, note:{ ja:"譜面どおり", en:"As written" } },
+  { key:"ensemble", label:{ ja:"合奏", en:"Ensemble" }, note:{ ja:"完成版", en:"Final" } },
+  { key:"mp3",      label:{ ja:"録音", en:"Recorded" }, note:{ ja:"mp3",   en:"mp3" } },
+  { key:"check",    label:{ ja:"確認", en:"Check" },    note:{ ja:"対応",   en:"Mapping" } }
+];
+const QUALITY = (() => {
+  const q = PARAMS.get("q");
+  if (q === "full" || q === "light") return q;
+  const small = Math.max(window.innerWidth, window.innerHeight) < 1100;
+  const lowMem = (navigator.deviceMemory || 8) <= 4;
+  return (small || lowMem) ? "light" : "full";
+})();
+const DIR   = CONFIG.assetDir + (QUALITY === "light" ? "light/" : "");
+const ADIR  = CONFIG.assetDir;   // 音は軽量版を作らないので、いつもこちら
+const put   = (tpl, v) => tpl.replace(/\{(\w+)\}/g, (_, k) =>
+  k === "dir" ? ((ITEM_BY_KEY[v.item] && ITEM_BY_KEY[v.item].dir) || v.item) : (v[k] ?? ""));
+const fill  = (tpl, v) => DIR  + put(tpl, v);   // 画像
+const fillA = (tpl, v) => ADIR + put(tpl, v);   // 音
+
+const PLACES = Object.keys(CONFIG.places);
+const ITEMS  = CONFIG.items;
+for (const it of ITEMS){
+  it.dy = it.dy || {}; it.tOffset = it.tOffset || {};
+  for (const p of PLACES){
+    if (typeof it.dy[p]      !== "number") it.dy[p] = 0;
+    if (typeof it.tOffset[p] !== "number") it.tOffset[p] = 0;
+  }
+}
+const ITEM_BY_KEY = Object.fromEntries(ITEMS.map(it => [it.key, it]));
+const $ = s => document.querySelector(s);
+const clamp = (v,a,b) => v < a ? a : v > b ? b : v;
+const mmss = t => String(Math.floor(t/60)).padStart(2,"0") + ":" + String(Math.floor(t%60)).padStart(2,"0");
+
+const state = {
+  bg: CONFIG.view.reference in CONFIG.places ? CONFIG.view.reference : PLACES[0],
+  items: ITEMS.map(() => PLACES[0]),
+  speed: 0,
+  lang: (navigator.language || "ja").toLowerCase().startsWith("ja") ? "ja" : "en",
+  playing: false,
+  volume: 0.8,
+  muted: true,           // はじめは消音。起動画面のボタンで解除します
+  sound: CHECK ? "check"
+       : (SOUND_MODES.some(m => m.key === PARAMS.get("sound")) ? PARAMS.get("sound") : CONFIG.sound.mode)
+};
+const effVolume = () => state.muted ? 0 : state.volume;
+const missing = [];
+const DEFAULT_LAYOUT = JSON.parse(JSON.stringify(
+  Object.fromEntries(PLACES.map(p => [p, CONFIG.places[p].layout]))));
+const DEFAULT_ITEM_DY = JSON.parse(JSON.stringify(
+  Object.fromEntries(ITEMS.map(it => [it.key, it.dy]))));
+const DEFAULT_ITEM_T = JSON.parse(JSON.stringify(
+  Object.fromEntries(ITEMS.map(it => [it.key, it.tOffset]))));
+
+const speedNow = () => CONFIG.speeds[state.speed];
+const loopLen  = () => speedNow().loop;
+
+
+/* ==================================================================
+   時計
+   ================================================================== */
+const clock = {
+  base:0, anchor:0, running:false,
+  /* 音を AudioContext の時計で予約しているので、映像もその時計で動かす。
+     ただし予約した音がスピーカーから出るのは outputLatency 秒あと。
+     その分だけ映像を遅らせて、光る瞬間と聞こえる瞬間をそろえる */
+  src(){
+    if (!(audio.ctx && audio.hasAudio())) return performance.now()/1000;
+    return audio.ctx.currentTime - audio.latency();
+  },
+  pause(){ if (!this.running) return; this.base = this.pos(); this.running = false; },
+  reset(){ this.base = 0; this.anchor = this.src(); },
+  pos(){
+    const L = loopLen();
+    // 再生直後は遅れの分だけ「まだ始まっていない」ので、その間は頭で止めておく
+    const t = this.running ? this.base + Math.max(0, this.src() - this.anchor) : this.base;
+    const m = t % L;
+    return m < 0 ? m + L : m;
+  }
+};
+
+/* ==================================================================
+   音
+   ================================================================== */
+const audio = {
+  mode:"webaudio",        // file:// で開かれたときは "element" に落ちる
+  ctx:null, master:null, buffers:new Map(), gains:new Map(), sources:[],
+  els:new Map(), loadedSpeeds:new Set(),
+  sliced:new Map(),       // 録音モードの要素の音：id → { buffer, segs }（粒に切り分けたもの）
+  itemsLoaded:false,
+  sched:null, timer:0, voices:[],
+
+  tracks(){
+    const out = [];
+    for (const p of PLACES){
+      out.push({ id:`bg:${p}`, tpl:CONFIG.naming.musicBg, alt:CONFIG.naming.musicBgAlt, vars:{ place:p } });
+      for (const it of ITEMS)
+        out.push({ id:`${it.key}:${p}`, tpl:CONFIG.naming.musicItem, alt:CONFIG.naming.musicItemAlt,
+                   vars:{ place:p, item:it.key } });
+    }
+    return out;
+  },
+  hasAudio(){ return this.mode === "element" ? this.els.size > 0 : !!this.ctx; },
+  latency(){
+    const c = this.ctx;
+    const auto = c ? (c.outputLatency || c.baseLatency || 0) : 0;
+    return Math.max(-0.5, auto + (CONFIG.view.latency || 0));
+  },
+
+  async init(){
+    const AC = window.AudioContext || window.webkitAudioContext;
+    // file:// では fetch が禁止されているので、<audio> で mp3 をそのまま流す方式に切り替える
+    if (location.protocol === "file:" || !AC){ this.mode = "element"; return true; }
+    this.ctx = new AC();
+    this.master = this.ctx.createGain();
+    this.master.gain.value = effVolume();
+    // 音が重なって割れないよう、最後に軽くコンプレッサーをかける
+    const comp = this.ctx.createDynamicsCompressor();
+    comp.threshold.value = -14; comp.knee.value = 12; comp.ratio.value = 4;
+    comp.attack.value = 0.003; comp.release.value = 0.2;
+    this.master.connect(comp); comp.connect(this.ctx.destination);
+    this.meters = new Map();   // 確認モードのレベルメーター用（トラックごと）
+    for (const t of this.tracks()){
+      const g = this.ctx.createGain(); g.gain.value = 0; g.connect(this.master);
+      this.gains.set(t.id, g);
+      if (t.vars.item){ const an = this.ctx.createAnalyser(); an.fftSize = 256; g.connect(an); this.meters.set(t.id, an); }
+    }
+    return true;
+  },
+
+  /* 書き出した mp3 は曲ごとに 85〜88 秒とばらつくので、指定の長さちょうどに
+     切り揃える。継ぎ目のプツッという音を避けるため、前後に 40ms の
+     フェードをかけている。 */
+  fit(buf, seconds){
+    const sr = this.ctx.sampleRate, len = Math.round(seconds * sr);
+    const out = this.ctx.createBuffer(buf.numberOfChannels, len, sr);
+    const f = Math.min(Math.round(0.04 * sr), Math.floor(len / 4));
+    for (let c = 0; c < buf.numberOfChannels; c++){
+      const dst = out.getChannelData(c);
+      dst.set(buf.getChannelData(c).subarray(0, Math.min(buf.length, len)));
+      for (let i = 0; i < f; i++){ dst[i] *= i / f; dst[len - 1 - i] *= i / f; }
+    }
+    return out;
+  },
+
+  async fetchBuffer(url){
+    const res = await fetch(url, { cache:"force-cache" });
+    if (!res.ok) throw new Error(String(res.status));
+    return this.ctx.decodeAudioData(await res.arrayBuffer());
+  },
+  async fetchTrack(t, sp, index){
+    const vars = { ...t.vars, speed:sp.key };
+    try{ return await this.fetchBuffer(fillA(t.tpl, vars)); }
+    catch(_){
+      if (index !== 0) return null;
+      try{ return await this.fetchBuffer(fillA(t.alt, vars)); }
+      catch(__){ missing.push(put(t.alt, vars)); return null; }
+    }
+  },
+
+  makeEl(url){
+    return new Promise(res => {
+      const a = new Audio();
+      a.preload = "auto"; a.loop = false;
+      a.addEventListener("loadedmetadata", () => res(a), { once:true });
+      a.addEventListener("error", () => res(null), { once:true });
+      a.src = url;
+    });
+  },
+
+  /* 背景の音を読む。要素の mp3 は録音モードのときだけ読む（loadItems） */
+  async loadSpeed(index, onStep){
+    const sp = CONFIG.speeds[index];
+    if (this.loadedSpeeds.has(sp.key)) return;
+
+    if (this.mode === "element"){
+      for (const t of this.tracks()){
+        const vars = { ...t.vars, speed:sp.key };
+        let a = await this.makeEl(fillA(t.tpl, vars));
+        if (!a && index === 0){
+          a = await this.makeEl(fillA(t.alt, vars));
+          if (!a) missing.push(put(t.alt, vars));
+        }
+        if (a) this.els.set(`${t.id}@${sp.key}`, a);
+        onStep && onStep();
+      }
+      this.loadedSpeeds.add(sp.key);
+      return;
+    }
+
+    for (const t of this.tracks()){
+      if (t.vars.item){ onStep && onStep(); continue; }
+      const buf = await this.fetchTrack(t, sp, index);
+      if (buf) this.buffers.set(`${t.id}@${sp.key}`, this.fit(buf, sp.loop));
+      onStep && onStep();
+    }
+    this.loadedSpeeds.add(sp.key);
+    if (index === 0 && state.sound === "mp3") await this.loadItems();
+  },
+
+  /* 録音モード用：要素の mp3 を読み、音の立ち上がりごとの粒に切り分ける。
+     どの速度でも「歩く」の音源の粒を使い回す（速度で音程は変わらない） */
+  async loadItems(){
+    if (this.itemsLoaded || this.mode !== "webaudio" || !window.Slicer) return;
+    for (const t of this.tracks()){
+      if (!t.vars.item) continue;
+      const buf = await this.fetchTrack(t, CONFIG.speeds[0], 0);
+      if (buf) this.sliced.set(t.id, { buffer:buf, segs:Slicer.segments(buf, CONFIG.slicing) });
+    }
+    this.itemsLoaded = true;
+  },
+
+  pick(id){
+    const sp = speedNow(), base = CONFIG.speeds[0];
+    const store = this.mode === "element" ? this.els : this.buffers;
+    let b = store.get(`${id}@${sp.key}`);
+    if (b) return { buffer:b, rate:1 };
+    b = store.get(`${id}@${base.key}`);
+    if (b) return { buffer:b, rate: base.loop / sp.loop };
+    return null;
+  },
+
+  /* トラックごとの時間のずらし量（秒） */
+  offsetOf(id){
+    const i = id.indexOf(":"), k = id.slice(0, i), p = id.slice(i + 1);
+    const base = CONFIG.view.audioOffset || 0;
+    if (k === "bg") return base;
+    const it = ITEM_BY_KEY[k];
+    return base + ((it && it.tOffset && it.tOffset[p]) || 0);
+  },
+
+  activeIds(){ return new Set([`bg:${state.bg}`, ...state.items.map((p,i) => `${ITEMS[i].key}:${p}`)]); },
+
+  mix(ramp = 0.12){
+    const on = this.activeIds();
+    if (this.mode === "element"){
+      const v = effVolume();
+      for (const t of this.tracks()){
+        const e = this.pick(t.id);
+        if (e) e.buffer.volume = on.has(t.id) ? v : 0;
+      }
+      return;
+    }
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    for (const [id, g] of this.gains){
+      const isBg = id.startsWith("bg:");
+      const bgGain = state.sound === "score" ? CONFIG.sound.scoreBgGain : CONFIG.sound.bgGain;
+      const level = !on.has(id) ? 0
+                  : isBg ? (state.sound === "check" && !CONFIG.sound.checkBg ? 0 : bgGain)
+                  : CONFIG.sound.itemGain;
+      g.gain.cancelScheduledValues(now);
+      g.gain.setValueAtTime(g.gain.value, now);
+      g.gain.linearRampToValueAtTime(level, now + ramp);
+    }
+  },
+
+  startAt(pos){
+    if (!this.hasAudio()) return null;
+
+    const L = loopLen();
+    const at = id => { const q = (pos + this.offsetOf(id)) % L; return (q + L) % L; };
+
+    if (this.mode === "element"){
+      const on = this.activeIds(), v = effVolume();
+      for (const t of this.tracks()){
+        const e = this.pick(t.id); if (!e) continue;
+        const a = e.buffer;
+        a.playbackRate = e.rate;
+        const d = a.duration || (pos * e.rate + 1);
+        try{ a.currentTime = Math.min(at(t.id) * e.rate, Math.max(0, d - 0.05)); }catch(_){}
+        a.volume = on.has(t.id) ? v : 0;
+        a.play().catch(() => {});
+      }
+      return null;
+    }
+
+    if (!this.ctx) return null;
+    this.stopSources();
+    const when = this.ctx.currentTime + 0.03;
+    for (const [id, g] of this.gains){
+      if (!id.startsWith("bg:")) continue;            // ループで流すのは背景の音だけ
+      const e = this.pick(id); if (!e) continue;
+      const s = this.ctx.createBufferSource();
+      s.buffer = e.buffer; s.playbackRate.value = e.rate; s.loop = true;
+      s.connect(g); s.start(when, (at(id) * e.rate) % e.buffer.duration);
+      this.sources.push(s);
+    }
+    this.startNotes(when, pos);
+    this.mix(0.05);
+    return when;
+  },
+
+  /* ---- 要素の音：枠の左端で鳴らしはじめ、右端で止める ---------------- */
+
+  /* 通りごとの「1 px = 何 m」。その通りの街路樹の上端の高さの中央値を 8 m とみなす
+     （tools/make_score.py と同じ縮尺） */
+  metersPerPx(p){
+    const E = window.ELEMENTS, cv = E.canvas[p], ground = CONFIG.places[p].layout.ground * cv[1];
+    const tops = ((E.places[p] || {}).item1 || []).map(b => ground - b[1]).sort((u, v) => u - v);
+    return tops.length ? 8 / tops[tops.length >> 1] : 0.05;
+  },
+
+  noteList(id){
+    const i = id.indexOf(":"), key = id.slice(0, i), p = id.slice(i + 1);
+    if (state.sound === "score") return StreetScore.tracks.get(id) || [];
+    const spans = elementSpans(p, key);
+    if (state.sound === "check") return spans.map(([a, b, hgt]) => ({ a, b, hgt }));
+
+    if (state.sound === "ensemble"){
+      const cfg = CONFIG.ensemble[p] && CONFIG.ensemble[p][key];
+      if (!cfg || !spans.length) return [];
+      const E = window.ELEMENTS, cv = E.canvas[p], ground = CONFIG.places[p].layout.ground * cv[1];
+      const mpp = this.metersPerPx(p), oct = CONFIG.ensemble.metersPerOctave || 10;
+      // 高さ（m）→ 半音。10 m で 1 オクターブの関係は保ったまま、中央値を音域の真ん中に置く
+      const raw = spans.map(sp => (ground - sp[3][1]) * mpp / oct * 12);
+      const mid = [...raw].sort((u, v) => u - v)[raw.length >> 1];
+      const [lo, hi] = cfg.range, center = (lo + hi) / 2;
+      const hMax = Math.max(...spans.map(sp => sp[3][3]));
+      return spans.map((sp, k) => {
+        let semi = center + (raw[k] - mid) * (cfg.stretch || 1);
+        while (semi < lo) semi += 12;
+        while (semi > hi) semi -= 12;
+        return { a:sp[0], b:sp[1], semi, vel:0.8 + 0.2 * sp[3][3] / hMax };
+      });
+    }
+
+    // 録音：要素ひとつひとつに粒を割り当てる。並び順を保ったまま、粒の数と要素の数の
+    // 比で配る（粒が足りなければ同じ粒を使い回し、多ければ間引く）
+    const s = this.sliced.get(id);
+    if (!s || !s.segs.length) return [];
+    const n = spans.length, m = s.segs.length;
+    return spans.map(([a, b], k) => ({ a, b, seg:s.segs[Math.min(m - 1, Math.floor(k * m / n))] }));
+  },
+
+  /* 背景の通りの音階に丸める（持ちこんだ要素も、背景の調に合わせて鳴る） */
+  quantize(semi){
+    const sc = (CONFIG.ensemble[state.bg] || {}).scale;
+    if (!sc || !sc.steps || !sc.steps.length) return Math.round(semi);
+    let best = Math.round(semi), bd = Infinity;
+    for (let m = Math.floor(semi) - 6; m <= Math.ceil(semi) + 6; m++){
+      if (!sc.steps.includes(((m - sc.root) % 12 + 12) % 12)) continue;
+      const d = Math.abs(m - semi);
+      if (d < bd){ bd = d; best = m; }
+    }
+    return best;
+  },
+
+  startNotes(when, pos){
+    const L = loopLen(), tracks = [];
+    for (const [id, g] of this.gains){
+      if (id.startsWith("bg:")) continue;
+      const i = id.indexOf(":"), key = id.slice(0, i), place = id.slice(i + 1);
+      tracks.push({ id, key, place, kind:key, s:this.sliced.get(id), g, live:[],
+                    off:this.offsetOf(id), notes:this.noteList(id) });
+    }
+    this.sched = { when, pos, upto:when, tracks };
+    // 再生をはじめた位置がちょうど枠の中なら、その音を途中から鳴らす
+    for (const tr of tracks) for (const n of tr.notes){
+      const a = n.a * L - tr.off, d = (n.b - n.a) * L;
+      const into = ((pos - a) % L + L) % L;
+      if (into > 0 && into < d - (state.sound === "score" ? 0.001 : 0.02)) this.voice(tr, n, when, into, d);
+    }
+    this.tick();
+    clearInterval(this.timer);
+    this.timer = setInterval(() => this.tick(), 25);
+  },
+
+  /* 0.5 秒先までの音を予約する。時刻は AudioContext の時計で決めるので、
+     画面の描画が遅れても音はずれない。予約に余裕を持たせて、
+     処理が一瞬重くなっても短い音（電柱など）を取りこぼさないようにしている */
+  tick(){
+    const sc = this.sched;
+    if (!sc || !this.ctx) return;
+    const L = loopLen(), end = this.ctx.currentTime + 0.5;
+    if (end <= sc.upto) return;
+    const s0 = sc.pos + (sc.upto - sc.when), s1 = sc.pos + (end - sc.when);   // ループを展開した曲の時刻
+    for (const tr of sc.tracks) for (const n of tr.notes){
+      const a = n.a * L - tr.off, d = (n.b - n.a) * L;
+      for (let t = a + Math.ceil((s0 - a) / L) * L; t < s1; t += L)
+        this.voice(tr, n, sc.when + (t - sc.pos), 0, d);
+    }
+    sc.upto = end;
+  },
+
+  keep(v){
+    this.voices.push(v);
+    v.onended = () => { const i = this.voices.indexOf(v); if (i >= 0) this.voices.splice(i, 1); };
+  },
+
+  /* 1音鳴らす。T から D 秒（赤い線が枠を通り抜ける時間）だけ鳴らす。
+     into は、枠の途中から鳴らしはじめるときの、枠の頭からの経過秒 */
+  voice(tr, n, T, into, D){
+    const ctx = this.ctx;
+    // 予約が遅れたときも捨てずに、残りの長さで鳴らす
+    const late = Math.max(0, ctx.currentTime + 0.005 - T);
+    T += late; into += late;
+    const len = D - into;
+    if (state.sound === "score"){
+      if (len > 0.001) this.keep(StreetScore.play(ctx, tr.g, tr.key, n, T, len));
+      return;
+    }
+    if (len < 0.02) return;
+
+    if (state.sound === "check"){
+      if (window.CheckSynth) this.keep(CheckSynth.play(ctx, tr.g, tr.kind, n.hgt, T, len));
+      return;
+    }
+
+    if (state.sound === "ensemble"){
+      const cfg = CONFIG.ensemble[tr.place][tr.key];
+      if (!cfg || !window.Ensemble) return;
+      const h = Ensemble.play(ctx, tr.g, cfg.instrument, this.quantize(n.semi), n.vel, T, len, cfg.gain);
+      // 長く鳴る楽器は、重なりすぎて濁らないよう、いちばん古い音から消す
+      if (Ensemble.SUSTAINED[cfg.instrument]){
+        tr.live = tr.live.filter(x => x.end > T);
+        while (tr.live.length >= (CONFIG.ensemble.maxSustain || 3)) tr.live.shift().fade(T);
+        tr.live.push(h);
+      }
+      this.keep(h);
+      return;
+    }
+
+    // 録音：粒を鳴らす
+    const cfg = CONFIG.slicing, seg = n.seg;
+    if (!seg || !tr.s) return;
+    const segLen = seg.end - seg.start;
+    const loop = cfg.sustain === "loop" && D > segLen + 0.01;
+    let plen = len;
+    if (!loop){ if (into >= segLen) return; plen = Math.min(len, segLen - into); }
+    if (plen < 0.015) return;
+
+    const src = ctx.createBufferSource(), g = ctx.createGain();
+    src.buffer = tr.s.buffer;
+    if (loop){ src.loop = true; src.loopStart = seg.start; src.loopEnd = seg.end; }
+    const rel = Math.min(cfg.release ?? 0.06, plen * 0.4);
+    const atk = Math.min(into > 0 ? 0.015 : 0.003, plen * 0.3);
+    g.gain.setValueAtTime(0, T);
+    g.gain.linearRampToValueAtTime(1, T + atk);
+    g.gain.setValueAtTime(1, T + plen - rel);
+    g.gain.linearRampToValueAtTime(0, T + plen);
+    src.connect(g); g.connect(tr.g);
+    src.start(T, seg.start + (loop ? into % segLen : into));
+    src.stop(T + plen + 0.02);
+    this.voices.push(src);
+    src.onended = () => {
+      try{ g.disconnect(); }catch(_){}
+      const i = this.voices.indexOf(src);
+      if (i >= 0) this.voices.splice(i, 1);
+    };
+  },
+
+  stopSources(){
+    if (this.mode === "element"){
+      for (const a of this.els.values()){ try{ a.pause(); }catch(_){} }
+      return;
+    }
+    for (const s of this.sources){ try{ s.stop(); }catch(_){} try{ s.disconnect(); }catch(_){} }
+    this.sources.length = 0;
+    clearInterval(this.timer); this.timer = 0; this.sched = null;
+    for (const v of this.voices.splice(0)){ try{ v.stop(); }catch(_){} try{ v.disconnect(); }catch(_){} }
+  },
+  applyVolume(){
+    if (this.mode === "element") this.mix();
+    else if (this.master) this.master.gain.value = effVolume();
+  }
+};
+
+/* ==================================================================
+   画像レイヤ
+   通りごとに1つの箱を持ち、その箱の中に背景・patch・cut を敷く。
+   箱の位置は「道路線を画面の同じ高さに置く」ことで決める。
+   ================================================================== */
+const layers = { bg:{}, patch:{}, cut:{}, sprites:{}, aspect:{}, box:{} };
+
+function buildLayers(){
+  const track = $("#track");
+  const add = (src, cls, place, item) => {
+    const img = document.createElement("img");
+    img.decoding = "async"; img.className = cls; img.alt = ""; img.dataset.place = place;
+    if (item) img.dataset.item = item;
+    img.src = src; track.appendChild(img);
+    return img;
+  };
+  for (const p of PLACES){
+    layers.aspect[p] = 9.35;
+    layers.bg[p] = add(fill(CONFIG.naming.background, { place:p }), "lay-bg", p);
+    layers.patch[p] = {}; layers.cut[p] = {};
+    for (const it of ITEMS){
+      layers.patch[p][it.key] = add(fill(CONFIG.naming.patch, { bg:p, item:it.key }), "lay-patch", p);
+      layers.cut[p][it.key]   = add(fill(CONFIG.naming.cut,   { place:p, item:it.key }), "lay-cut", p, it.key);
+      // 地面にそろえる要素は、持ち出したときだけ要素ごとに切り出した画像で置く
+      const boxes = (window.ELEMENTS && window.ELEMENTS.places[p] && window.ELEMENTS.places[p][it.key]) || [];
+      if (it.ground && boxes.length){
+        const host = document.createElement("div");
+        host.className = "lay-sprites";
+        boxes.forEach(() => host.appendChild(document.createElement("div")));
+        track.appendChild(host);
+        (layers.sprites[p] = layers.sprites[p] || {})[it.key] = { host, boxes, divs:[...host.children] };
+      }
+    }
+  }
+}
+
+function loadImages(onStep){
+  const all = [...document.querySelectorAll("#track img")];
+  return Promise.all(all.map(img => new Promise(res => {
+    const done = ok => { if (!ok) missing.push(img.getAttribute("src").replace(DIR, "")); onStep && onStep(); res(); };
+    if (img.complete) return done(img.naturalWidth > 0);
+    img.addEventListener("load",  () => done(true),  { once:true });
+    img.addEventListener("error", () => done(false), { once:true });
+  })));
+}
+
+function applyLayers(){
+  for (const p of PLACES) layers.bg[p].classList.toggle("on", p === state.bg);
+  ITEMS.forEach((it, i) => {
+    const pick = state.items[i], same = pick === state.bg;
+    for (const p of PLACES){
+      layers.patch[p][it.key].classList.toggle("on", !same && p === state.bg);
+      const sp = layers.sprites[p] && layers.sprites[p][it.key];
+      layers.cut[p][it.key].classList.toggle("on",   !same && p === pick && !sp);
+      if (sp) sp.host.classList.toggle("on", !same && p === pick);
+    }
+  });
+  $("#stage").style.backgroundColor = CONFIG.places[state.bg].roadColor || "#9a9a96";
+  paintMini();
+  document.querySelectorAll(".channels .seg").forEach(seg => {
+    const v = seg.dataset.channel === "bg" ? state.bg : state.items[+seg.dataset.channel];
+    seg.dataset.value = v;
+    const thumb = seg.querySelector(".seg-thumb");
+    thumb.style.transform = `translateX(${PLACES.indexOf(v) * 100}%)`;
+    thumb.style.background = CONFIG.places[v].color;
+    seg.querySelectorAll("button").forEach(b => b.setAttribute("aria-checked", String(b.dataset.place === v)));
+  });
+}
+
+/* ==================================================================
+   配置
+   ================================================================== */
+let raf = 0, lastPos = 0, travel = 0, minW = 0, lastSec = -1, unitPx = 1;
+const marks = { host:null, groups:{}, active:[], ready:false };
+const el = {};
+function cacheEls(){
+  el.track = $("#track"); el.bar = $("#bar"); el.barFill = $("#barFill"); el.barKnob = $("#barKnob");
+  el.tNow = $("#tNow");   el.fade = $("#loopFade"); el.eyeline = $("#eyeline");
+  el.ph = $("#playhead");
+  el.miniStrip = $("#miniStrip"); el.miniWin = $("#miniWin");
+  el.miniHead = $("#miniHead2"); el.miniCut = $("#miniCut"); el.miniPos = $("#miniPos");
+}
+
+function measure(){
+  const vh = $("#stage").clientHeight, vw = $("#stage").clientWidth;
+  const zoom = CONFIG.view.zoom || 1;
+  const unit = vh * zoom / REF_CANVAS_H;          // 基準画像 1px あたりの画面 px
+  const groundY = vh * CONFIG.view.groundLine;
+
+  for (const p of PLACES){
+    const L = CONFIG.places[p].layout;
+    const h = vh * zoom * L.scale;
+    const w = h * layers.aspect[p];
+    layers.box[p] = {
+      w, h,
+      top:  groundY - L.ground * h + L.dy * unit,
+      left: L.dx * unit
+    };
+  }
+
+  // 撮影区間の短いほうに合わせて送る
+  minW = Math.min(...PLACES.map(p => layers.box[p].w));
+  if (state.sound === "score"){
+    // Each street's complete panorama represents the same 84 seconds in the score.
+    for (const box of Object.values(layers.box)){ box.w = minW; box.left = 0; }
+  }
+  travel = Math.max(0, minW - vw);
+
+  unitPx = unit;
+  for (const img of document.querySelectorAll("#track img")){
+    const place = img.dataset.place, b = layers.box[place], L = CONFIG.places[place].layout;
+    // 切り抜きだけは、要素ごとの微調整ぶんをさらに足す
+    const extra = img.dataset.item ? (ITEM_BY_KEY[img.dataset.item].dy[place] || 0) * unit : 0;
+    img.style.width = b.w + "px"; img.style.height = b.h + "px";
+    img.style.left  = b.left + "px"; img.style.top = (b.top + extra) + "px";
+
+    // 別の通りへ持ち出した要素は、道路線を動かさずに縦だけ縮める
+    const es = L.elementScale || 1;
+    if (img.dataset.item && place !== state.bg && es !== 1){
+      img.style.transformOrigin = `0 ${L.ground * b.h}px`;
+      img.style.transform = `scaleY(${es})`;
+    } else {
+      img.style.transform = "none";
+    }
+  }
+  el.eyeline.style.top = groundY + "px";
+  buildGroundCurves();
+  layoutSprites();
+  layoutMarks();
+  paintMini();
+}
+
+function buildMarks(){
+  if (!window.ELEMENTS || !window.ELEMENTS.places) return;
+  const host = document.createElement("div");
+  host.id = "marks";
+  el.track.appendChild(host);
+  marks.host = host;
+  for (const p of PLACES){
+    const group = (window.ELEMENTS.places[p] || {});
+    for (const it of ITEMS){
+      const boxes = group[it.key] || [];
+      const g = document.createElement("div");
+      boxes.forEach(() => {
+        // 枠の色は、その要素の出どころの通りの色（本郷 = 緑、銀座 = 金）
+        const d = document.createElement("div"); d.className = `mark from-${p}`; g.appendChild(d);
+      });
+      host.appendChild(g);
+      marks.groups[`${p}|${it.key}`] = { g, boxes, divs:[...g.children] };
+    }
+  }
+  buildWave(host);
+
+  marks.ready = true;
+  $("#markBtn").disabled = false;
+  // 要素と音の対応が作品の肝なので、はじめから表示しておく
+  document.body.classList.add("marks-on");
+  $("#markBtn").setAttribute("aria-pressed", "true");
+}
+
+/* ---- 地面（歩道の線）にそろえる -----------------------------------
+   背景の通りの街路樹（CONFIG.view.groundFrom）の下端を左右につないだ線を、
+   その通りの「歩道の線」とする。パノラマなので、線は場所によって少し上下する。
+   別の通りから持ちこんだ要素（看板を除く）は、下端をこの線に合わせて置く。 */
+const groundCurve = {};
+function buildGroundCurves(){
+  const E = window.ELEMENTS;
+  for (const p of PLACES){
+    const b = layers.box[p], cv = E && E.canvas[p];
+    if (!b || !cv) continue;
+    const sx = b.w / cv[0], sy = b.h / cv[1];
+    const pts = [];
+    for (const key of (CONFIG.view.groundFrom || ["item1"]))
+      for (const bx of ((E.places[p] || {})[key] || []))
+        pts.push([b.left + (bx[0] + bx[2] / 2) * sx, b.top + (bx[1] + bx[3]) * sy]);
+    pts.sort((u, v) => u[0] - v[0]);
+    // 近くの5本の中央値でならして、ひとつだけ低い・高いものに引っぱられないようにする
+    groundCurve[p] = pts.map((q, i) => {
+      const w = pts.slice(Math.max(0, i - 2), i + 3).map(r => r[1]).sort((u, v) => u - v);
+      return [q[0], w[w.length >> 1]];
+    });
+  }
+}
+function groundAt(p, x){
+  const c = groundCurve[p];
+  if (!c || !c.length){ const b = layers.box[p]; return b.top + CONFIG.places[p].layout.ground * b.h; }
+  if (x <= c[0][0]) return c[0][1];
+  if (x >= c[c.length - 1][0]) return c[c.length - 1][1];
+  let i = 1; while (c[i][0] < x) i++;
+  const [x0, y0] = c[i - 1], [x1, y1] = c[i];
+  return y0 + (y1 - y0) * (x - x0) / ((x1 - x0) || 1);
+}
+
+/* 要素1つが画面のどこに描かれるか。画像（sprite）と枠（mark）の両方がこれを使う */
+function elementRect(p, key, bx){
+  const b = layers.box[p], L = CONFIG.places[p].layout, it = ITEM_BY_KEY[key];
+  const cv = window.ELEMENTS.canvas[p] || [b.w, b.h];
+  const sx = b.w / cv[0], sy = b.h / cv[1];
+  const borrowed = p !== state.bg;
+  const es = borrowed ? (L.elementScale || 1) : 1;
+  const extra = borrowed ? (it.dy[p] || 0) * unitPx : 0;
+  const left = b.left + bx[0] * sx, w = bx[2] * sx;
+  if (borrowed && it.ground){
+    const h = bx[3] * sy * es;
+    const bottom = groundAt(state.bg, left + w / 2) + extra;
+    return { left, w, top:bottom - h, h, sx, sy, es };
+  }
+  const groundY = b.top + extra + L.ground * b.h;
+  let top = b.top + extra + bx[1] * sy, h = bx[3] * sy;
+  if (es !== 1){ top = groundY - (groundY - top) * es; h *= es; }
+  return { left, w, top, h, sx, sy, es };
+}
+
+/* 地面にそろえる要素は、切り抜き画像を要素ごとに切り出して1本ずつ置く */
+function layoutSprites(){
+  for (const p of PLACES) for (const it of ITEMS){
+    const sp = layers.sprites[p] && layers.sprites[p][it.key];
+    if (!sp || !sp.host.classList.contains("on")) continue;
+    const b = layers.box[p], url = layers.cut[p][it.key].currentSrc || layers.cut[p][it.key].src;
+    sp.boxes.forEach((bx, k) => {
+      const r = elementRect(p, it.key, bx);
+      sp.divs[k].style.cssText =
+        `left:${r.left}px;top:${r.top}px;width:${r.w}px;height:${r.h}px;` +
+        `background-image:url("${url}");background-size:${b.w}px ${b.h * r.es}px;` +
+        `background-position:${-bx[0] * r.sx}px ${-bx[1] * r.sy * r.es}px`;
+    });
+  }
+}
+
+/* 要素の枠を、いま表示されている画像とまったく同じ場所に置く */
+function layoutMarks(){
+  if (!marks.ready) return;
+  marks.active.length = 0;
+  for (const key in marks.groups){
+    const [p, itemKey] = key.split("|");
+    const grp = marks.groups[key];
+    const i = ITEMS.findIndex(x => x.key === itemKey);
+    const shown = state.items[i] === p;              // この要素の出どころ
+    grp.g.style.display = shown ? "" : "none";
+    if (!shown) continue;
+    grp.boxes.forEach((bx, k) => {
+      const d = grp.divs[k], r = elementRect(p, itemKey, bx);
+      d.classList.remove("hot");
+      d.style.cssText = `left:${r.left}px;top:${r.top}px;width:${r.w}px;height:${r.h}px`;
+      marks.active.push({ d, l:r.left, r:r.left + r.w, hot:false });
+    });
+  }
+  layoutWave();
+}
+
+/* ---- 背景の音の波形 -------------------------------------------------
+   背景の音（建物の外形を音にしたもの）の大きさを短い区間ごとに測り、
+   段に丸めて、上下対称の矩形の波形として空に描く。
+   横の位置は時刻と1対1（赤い線の位置 = いま鳴っている所）。
+   鳴り終わった所は明るく、いま鳴っている段は太く光る。 */
+const wave = { svg:null, base:null, lit:null, clip:null, now:null, runs:{}, cur:null };
+const SVGNS = "http://www.w3.org/2000/svg";
+function buildWave(host){
+  const svg = document.createElementNS(SVGNS, "svg");
+  svg.setAttribute("class", "wave");
+  svg.setAttribute("viewBox", "0 0 1000 100");
+  svg.setAttribute("preserveAspectRatio", "none");
+  svg.innerHTML =
+    `<defs><clipPath id="waveClip"><rect x="0" y="0" width="0" height="100"/></clipPath></defs>
+     <line class="wave-axis" x1="0" y1="50" x2="1000" y2="50"/>
+     <path class="wave-base"/><path class="wave-lit" clip-path="url(#waveClip)"/><path class="wave-now"/>`;
+  host.appendChild(svg);
+  wave.svg = svg;
+  wave.base = svg.querySelector(".wave-base"); wave.lit = svg.querySelector(".wave-lit");
+  wave.now = svg.querySelector(".wave-now"); wave.clip = svg.querySelector("#waveClip rect");
+}
+
+function computeWave(){
+  const W = CONFIG.wave;
+  for (const p of PLACES){
+    const buf = audio.buffers.get(`bg:${p}@${CONFIG.speeds[0].key}`);
+    if (!buf) continue;
+    const sr = buf.sampleRate, n = Math.round(CONFIG.speeds[0].loop / W.bin);
+    const chs = [...Array(buf.numberOfChannels)].map((_, c) => buf.getChannelData(c));
+    const per = Math.floor(buf.length / n), db = [];
+    for (let i = 0; i < n; i++){
+      let e = 0;
+      for (const d of chs) for (let j = i * per; j < (i + 1) * per; j += 4) e += d[j] * d[j];
+      db.push(10 * Math.log10(e / (per / 4 * chs.length) + 1e-12));
+    }
+    const peak = Math.max(...db);
+    const lv = db.map(v => Math.round(Math.max(0, Math.min(1, (v - (peak - W.range)) / W.range)) * W.levels));
+    const runs = [];
+    lv.forEach((l, i) => {
+      const r = runs[runs.length - 1];
+      if (r && r.l === l) r.f1 = (i + 1) / n; else runs.push({ f0:i / n, f1:(i + 1) / n, l });
+    });
+    wave.runs[p] = runs;
+  }
+}
+function wavePath(runs, A){
+  let top = "M0,50", bot = "";
+  for (const r of runs){
+    const y = (r.l / CONFIG.wave.levels) * A;
+    top += ` L${(r.f0 * 1000).toFixed(2)},${(50 - y).toFixed(2)} L${(r.f1 * 1000).toFixed(2)},${(50 - y).toFixed(2)}`;
+    bot = ` L${(r.f1 * 1000).toFixed(2)},${(50 + y).toFixed(2)} L${(r.f0 * 1000).toFixed(2)},${(50 + y).toFixed(2)}` + bot;
+  }
+  return top + " L1000,50" + bot + " Z";
+}
+function layoutWave(){
+  if (!wave.svg) return;
+  const runs = wave.runs[state.bg];
+  wave.svg.style.display = runs ? "" : "none";
+  if (!runs) return;
+  const vh = window.innerHeight, W = CONFIG.wave;
+  wave.svg.style.cssText += `;left:0;top:${vh * W.top}px;width:${minW}px;height:${vh * W.height}px;` +
+                            `color:${CONFIG.places[state.bg].color}`;
+  const d = wavePath(runs, 46);
+  wave.base.setAttribute("d", d); wave.lit.setAttribute("d", d);
+  wave.cur = null;
+}
+function drawWave(f){
+  const runs = wave.runs[state.bg];
+  if (!runs || !wave.svg) return;
+  wave.clip.setAttribute("width", (f * 1000).toFixed(2));
+  let lo = 0, hi = runs.length - 1;
+  while (lo < hi){ const m = (lo + hi + 1) >> 1; if (runs[m].f0 <= f) lo = m; else hi = m - 1; }
+  const r = runs[lo];
+  if (r === wave.cur) return;
+  wave.cur = r;
+  const y = Math.max(0.6, (r.l / CONFIG.wave.levels) * 46);
+  wave.now.setAttribute("d",
+    `M${r.f0 * 1000},${50 - y} H${r.f1 * 1000} V${50 + y} H${r.f0 * 1000} Z`);
+}
+
+/* 要素の枠が、全体の何割から何割までにあるか（0〜1）。赤い線の位置 f と同じ尺度。
+   layoutMarks と同じ計算なので、枠が光る区間と音が鳴る区間が一致する。
+   撮影区間の長いほうの通りで、送りが届かない先にある要素は鳴らさない。
+   返り値 [始まり, 終わり, 上端の地上高（画像の高さに対する割合）, 元の枠] */
+function elementSpans(p, key){
+  const E = window.ELEMENTS, b = layers.box[p];
+  const boxes = (E && E.places[p] && E.places[p][key]) || [];
+  if (!b || !minW || !boxes.length) return [];
+  const cv = E.canvas[p] || [b.w, b.h], sx = b.w / cv[0];
+  const ground = CONFIG.places[p].layout.ground * cv[1];
+  return boxes
+    .map(bx => [(b.left + bx[0] * sx) / minW, (b.left + (bx[0] + bx[2]) * sx) / minW, (ground - bx[1]) / cv[1], bx])
+    .filter(([a, z]) => a < 1 && z > 0)
+    .map(([a, z, h, bx]) => [Math.max(0, a), Math.min(1, z), h, bx])
+    .sort((u, v) => u[0] - v[0]);
+}
+
+function paintMini(){
+  const strip = $("#miniStrip");
+  if (!strip) return;
+  strip.style.backgroundImage = `url("${fill(CONFIG.naming.background, { place:state.bg })}")`;
+  strip.style.backgroundSize = "100% 100%";
+  strip.style.height = Math.round(strip.clientWidth / (layers.aspect[state.bg] || 9.35)) + "px";
+  // 送りが届かない右端をハッチで示す
+  const w = layers.box[state.bg] ? layers.box[state.bg].w : minW;
+  $("#miniCut").style.width = (w > 0 ? Math.max(0, 1 - minW / w) * 100 : 0) + "%";
+  if (state.sound === "score"){
+    StreetScore.draw($("#scoreRoll"), ITEMS.map((it,i) => it.key + ":" + state.items[i]));
+    $("#miniName").textContent = state.lang === "ja" ? "楽譜　上から 街路樹・看板・電柱" : "Score · Trees / Signs / Poles";
+  } else $("#miniName").textContent = CONFIG.places[state.bg].label[state.lang];
+}
+
+function draw(){
+  const pos = clock.pos(), L = loopLen(), vw = $("#stage").clientWidth;
+
+  /* 画像の左端が 0 秒、右端が L 秒。中心線はその時刻の場所を指す。
+     端では画像を止めて、代わりに線のほうを画面の端まで動かす。 */
+  const f = pos / L;
+  const centerX = f * minW;                            // 全体座標での現在地
+  const scrollX = clamp(centerX - vw / 2, 0, travel);  // 画像の送り
+  el.track.style.transform = `translate3d(${-scrollX}px,0,0)`;
+  el.ph.style.left = (centerX - scrollX) + "px";
+
+  const total = layers.box[state.bg] ? layers.box[state.bg].w : minW;
+  const stripW = el.miniStrip.clientWidth;
+  if (total > 0 && stripW > 0){
+    el.miniWin.style.left  = (scrollX / total) * stripW + "px";
+    el.miniWin.style.width = clamp(vw / total, 0, 1) * stripW + "px";
+    el.miniHead.style.left = (centerX / total) * stripW + "px";
+  }
+
+  const barW = el.bar.clientWidth;
+  el.barFill.style.width = f * barW + "px";
+  el.barKnob.style.left  = f * barW + "px";
+
+  const sec = Math.floor(pos);
+  if (sec !== lastSec){
+    lastSec = sec;
+    el.tNow.textContent = mmss(pos);
+    el.miniPos.textContent = Math.round(f * 100) + "%";
+  }
+
+  if (document.body.classList.contains("marks-on")) drawWave(f);
+  if (state.sound === "check") drawMeters();
+  if (marks.active.length && document.body.classList.contains("marks-on")){
+    const c = centerX;
+    for (const m of marks.active){
+      const hot = c >= m.l && c <= m.r;
+      if (hot !== m.hot){ m.hot = hot; m.d.classList.toggle("hot", hot); }
+    }
+  }
+
+  if (state.playing && pos < lastPos){
+    if (CONFIG.fadeOnLoop) flashLoop();
+    // <audio> で鳴らしている場合は、1周ごとに頭出しをそろえ直す
+    if (audio.mode === "element") audio.startAt(pos);
+  }
+  lastPos = pos;
+}
+
+function loop(){ raf = requestAnimationFrame(loop); draw(); }
+function runLoop(){ if (!raf) raf = requestAnimationFrame(loop); }
+function haltLoop(){ if (raf) cancelAnimationFrame(raf); raf = 0; }
+
+let fadeTimer = 0;
+function flashLoop(){
+  el.fade.style.opacity = "1";
+  clearTimeout(fadeTimer);
+  fadeTimer = setTimeout(() => { el.fade.style.opacity = "0"; }, 320);
+}
+
+/* ==================================================================
+   再生
+   ================================================================== */
+function startPlayback(pos){
+  const when = audio.startAt(pos);
+  clock.base = pos; clock.anchor = (when != null) ? when : clock.src(); clock.running = true;
+}
+async function play(){
+  if (state.playing) return;
+  if (audio.ctx && audio.ctx.state !== "running"){
+    try{ await audio.ctx.resume(); }catch(_){}
+    if (audio.ctx.state !== "running"){
+      const message = state.lang === "ja" ? "もう一度タップして再生してください" : "Tap again to play";
+      ($("#bootNote") || $("#busy")).textContent = message;
+      return;
+    }
+  }
+  $("#busy").textContent = "";
+  startPlayback(clock.pos());
+  state.playing = true; runLoop(); syncTransport();
+}
+function pause(){
+  if (!state.playing) return;
+  clock.pause(); audio.stopSources(); state.playing = false; haltLoop(); draw(); syncTransport();
+}
+function stop(){
+  clock.pause(); clock.reset(); audio.stopSources();
+  state.playing = false; haltLoop(); lastPos = 0; draw(); syncTransport();
+}
+function seek(t){
+  const L = loopLen(), pos = ((t % L) + L) % L, was = state.playing;
+  clock.pause(); clock.base = pos;
+  if (was) startPlayback(pos);
+  lastPos = pos; draw();
+}
+function syncTransport(){
+  const t = I18N[state.lang];
+  $("#playBtn").querySelector("span").textContent = state.playing ? t.pause : t.play;
+  $("#playIcon").innerHTML = state.playing
+    ? '<rect x="7" y="5" width="3.4" height="14" rx="1"/><rect x="13.6" y="5" width="3.4" height="14" rx="1"/>'
+    : '<path d="M7 4.5v15l13-7.5z"/>';
+  $("#tAll").textContent = mmss(loopLen());
+  $("#bar").setAttribute("aria-valuemax", String(loopLen()));
+}
+
+let switching = false;
+async function setSpeed(i){
+  if (switching || i === state.speed || !CONFIG.speeds[i]) return;
+  switching = true;
+  const frac = clock.pos() / loopLen(), was = state.playing;
+  if (was){ clock.pause(); audio.stopSources(); }
+  state.speed = i; updateSpeedUI();
+  if (!audio.loadedSpeeds.has(CONFIG.speeds[i].key)){
+    $("#busy").textContent = I18N[state.lang].loadingSpeed;
+    await audio.loadSpeed(i);
+    $("#busy").textContent = ""; showDiag();
+  }
+  const pos = frac * loopLen();
+  clock.base = pos; lastPos = pos;
+  if (was) startPlayback(pos);
+  syncTransport(); draw();
+  switching = false;
+}
+
+/* ==================================================================
+   UI
+   ================================================================== */
+function buildChannels(){
+  const wrap = $("#channels");
+  const row = (key, label, note) => {
+    const d = document.createElement("div");
+    d.className = "ch" + (key === "bg" ? " ch-bg" : "");
+    d.innerHTML =
+      `<div class="ch-name"><b data-ja="${label.ja}" data-en="${label.en}"></b>
+       <span data-ja="${note.ja}" data-en="${note.en}"></span></div>
+       <div class="seg" data-channel="${key}" role="radiogroup" aria-label="${label.en}">
+         <span class="seg-thumb" style="width:calc(${(100/PLACES.length).toFixed(4)}% - 2px)"></span>
+         ${PLACES.map(p => `<button role="radio" data-place="${p}" style="--c:${CONFIG.places[p].color}"
+            data-ja="${CONFIG.places[p].short.ja}" data-en="${CONFIG.places[p].short.en}"></button>`).join("")}
+       </div>`;
+    wrap.appendChild(d);
+  };
+  row("bg", { ja:I18N.ja.background, en:I18N.en.background }, { ja:I18N.ja.bgNote, en:I18N.en.bgNote });
+  ITEMS.forEach((it, i) => row(String(i), it.label, it.note));
+
+  wrap.addEventListener("click", e => {
+    const b = e.target.closest("button[data-place]"); if (!b) return;
+    const ch = b.closest(".seg").dataset.channel;
+    if (ch === "bg") state.bg = b.dataset.place; else state.items[+ch] = b.dataset.place;
+    applyLayers(); audio.mix(); measure(); draw();
+  });
+}
+
+function buildSpeeds(){
+  const seg = $("#speed"), w = (100 / CONFIG.speeds.length).toFixed(4);
+  seg.querySelector(".seg-thumb").style.width = `calc(${w}% - 2px)`;
+  CONFIG.speeds.forEach((s, i) => {
+    const b = document.createElement("button");
+    b.type = "button"; b.setAttribute("role","radio"); b.dataset.speed = String(i);
+    b.innerHTML = `<b data-ja="${s.label.ja}" data-en="${s.label.en}"></b>
+                   <em data-ja="${s.note.ja}" data-en="${s.note.en}"></em>`;
+    seg.appendChild(b);
+  });
+  seg.addEventListener("click", e => {
+    const b = e.target.closest("button[data-speed]"); if (b) setSpeed(+b.dataset.speed);
+  });
+}
+function updateSpeedUI(){
+  const seg = $("#speed");
+  seg.querySelector(".seg-thumb").style.transform = `translateX(${state.speed * 100}%)`;
+  seg.querySelectorAll("button").forEach(b =>
+    b.setAttribute("aria-checked", String(+b.dataset.speed === state.speed)));
+}
+
+/* 音の鳴らし方（合奏／録音／確認）の切り替え */
+function buildSoundModes(){
+  const seg = $("#soundMode"), w = (100 / SOUND_MODES.length).toFixed(4);
+  seg.querySelector(".seg-thumb").style.width = `calc(${w}% - 2px)`;
+  SOUND_MODES.forEach(m => {
+    const b = document.createElement("button");
+    b.type = "button"; b.setAttribute("role","radio"); b.dataset.sound = m.key;
+    b.innerHTML = `<b data-ja="${m.label.ja}" data-en="${m.label.en}"></b>
+                   <em data-ja="${m.note.ja}" data-en="${m.note.en}"></em>`;
+    seg.appendChild(b);
+  });
+  seg.addEventListener("click", e => {
+    const b = e.target.closest("button[data-sound]"); if (b) setSoundMode(b.dataset.sound);
+  });
+}
+function updateSoundUI(){
+  const seg = $("#soundMode"), i = SOUND_MODES.findIndex(m => m.key === state.sound);
+  seg.querySelector(".seg-thumb").style.transform = `translateX(${Math.max(0, i) * 100}%)`;
+  seg.querySelectorAll("button").forEach(b => b.setAttribute("aria-checked", String(b.dataset.sound === state.sound)));
+  document.body.classList.toggle("score", state.sound === "score");
+  document.body.classList.toggle("check", state.sound === "check");
+}
+async function setSoundMode(m){
+  if (m === state.sound || !SOUND_MODES.some(x => x.key === m)) return;
+  state.sound = m; updateSoundUI(); measure(); draw(); audio.mix();
+  if (m === "mp3" && !audio.itemsLoaded && audio.mode === "webaudio"){
+    $("#busy").textContent = I18N[state.lang].loadingSpeed;
+    await audio.loadItems();
+    $("#busy").textContent = ""; showDiag();
+  }
+  if (state.playing) startPlayback(clock.pos());
+}
+
+/* 確認モードのレベルメーター：いまその種類の音が実際に出ているか */
+const meterBuf = new Float32Array(256);
+function drawMeters(){
+  if (!audio.meters) return;
+  document.querySelectorAll("#checkBanner .meter").forEach(m => {
+    const key = m.dataset.kind, i = ITEMS.findIndex(x => x.key === key);
+    const an = audio.meters.get(`${key}:${state.items[i]}`);
+    let e = 0;
+    if (an){ an.getFloatTimeDomainData(meterBuf); for (const v of meterBuf) e += v * v; }
+    const db = 10 * Math.log10(e / 256 + 1e-12);
+    m.querySelector("i").style.opacity = db > -60 ? String(Math.min(1, 0.35 + (db + 60) / 45)) : "0.15";
+  });
+}
+
+/* 光と音のずれ（確認モードの帯で調整）。この端末のブラウザに覚えておく */
+function wireLatency(){
+  try{
+    const v = parseFloat(localStorage.getItem("hg-latency"));
+    if (isFinite(v)) CONFIG.view.latency = v;
+  }catch(_){}
+  const r = $("#latRange"), o = $("#latOut");
+  const show = () => { r.value = String(CONFIG.view.latency || 0); o.textContent = (+r.value).toFixed(2) + " s"; };
+  r.addEventListener("input", () => {
+    CONFIG.view.latency = parseFloat(r.value) || 0; show();
+    try{ localStorage.setItem("hg-latency", String(CONFIG.view.latency)); }catch(_){}
+  });
+  show();
+}
+
+function buildPresets(){
+  const host = $("#presets");
+  for (const p of PLACES){
+    const c = CONFIG.places[p];
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "preset";
+    b.innerHTML = `<i style="background:${c.color}"></i>` +
+      `<span data-ja="${I18N.ja.allOf}${c.short.ja}" data-en="${I18N.en.allOf} ${c.short.en}"></span>`;
+    b.addEventListener("click", () => {
+      state.bg = p; state.items = state.items.map(() => p);
+      applyLayers(); audio.mix(); measure(); draw();
+    });
+    host.appendChild(b);
+  }
+}
+
+function buildPlaces(){
+  $("#places").innerHTML = PLACES.map(p => {
+    const c = CONFIG.places[p];
+    const url = `https://www.openstreetmap.org/?mlat=${c.geo.lat}&mlon=${c.geo.lng}#map=17/${c.geo.lat}/${c.geo.lng}`;
+    return `<div class="place" style="--pc:${c.color}">
+      <h3 data-ja="${c.label.ja}" data-en="${c.label.en}"></h3>
+      <div class="geo">${c.geo.lat.toFixed(4)}, ${c.geo.lng.toFixed(4)}</div>
+      <p data-ja="${c.about.ja}" data-en="${c.about.en}"></p>
+      <a href="${url}" target="_blank" rel="noopener" data-i18n="openMap"></a>
+    </div>`;
+  }).join("");
+}
+
+/* ---- 位置合わせパネル ---- */
+const TUNE_FIELDS = [
+  { k:"ground", min:0,   max:1,   step:0.001, label:{ ja:"道路線", en:"Road line" } },
+  { k:"scale",  min:0.3, max:2.5, step:0.005, label:{ ja:"倍率",   en:"Scale" } },
+  { k:"dy",     min:-600,max:600, step:1,     label:{ ja:"上下",   en:"Up / down" } },
+  { k:"dx",     min:-900,max:900, step:1,     label:{ ja:"左右",   en:"Left / right" } },
+  { k:"elementScale", min:0.5, max:1.6, step:0.01, label:{ ja:"要素の大きさ", en:"Element size" } }
+];
+
+function buildTune(){
+  const body = $("#tuneBody");
+  body.innerHTML = PLACES.map(p => `
+    <div class="tgroup" data-place="${p}">
+      <b style="color:${CONFIG.places[p].color}" data-ja="${CONFIG.places[p].label.ja}"
+         data-en="${CONFIG.places[p].label.en}"></b>
+      ${TUNE_FIELDS.map(f => `
+        <div class="trow">
+          <label data-ja="${f.label.ja}" data-en="${f.label.en}"></label>
+          <input type="range"  data-p="${p}" data-k="${f.k}" min="${f.min}" max="${f.max}" step="${f.step}">
+          <input type="number" data-p="${p}" data-k="${f.k}" min="${f.min}" max="${f.max}" step="${f.step}">
+        </div>`).join("")}
+      <div class="tsub" data-ja="要素ごとの上下（この通りから持ち出すとき）"
+           data-en="Per-element height (when borrowed from this street)"></div>
+      ${ITEMS.map(it => `
+        <div class="trow">
+          <label data-ja="${it.label.ja}" data-en="${it.label.en}"></label>
+          <input type="range"  data-p="${p}" data-item="${it.key}" min="-300" max="300" step="1">
+          <input type="number" data-p="${p}" data-item="${it.key}" min="-300" max="300" step="1">
+        </div>`).join("")}
+      <div class="tsub" data-ja="音のずれ（秒）　＋で音が先に出る"
+           data-en="Audio offset (seconds) — + makes the sound earlier"></div>
+      ${ITEMS.map(it => `
+        <div class="trow">
+          <label data-ja="${it.label.ja}" data-en="${it.label.en}"></label>
+          <input type="range"  data-p="${p}" data-toff="${it.key}" min="-4" max="4" step="0.02">
+          <input type="number" data-p="${p}" data-toff="${it.key}" min="-4" max="4" step="0.02">
+        </div>`).join("")}
+    </div>`).join("") + `
+    <div class="tgroup">
+      <b data-ja="画面の道路線" data-en="Road line on screen"></b>
+      <div class="trow">
+        <label data-ja="高さ" data-en="Height"></label>
+        <input type="range"  data-p="_view" data-k="groundLine" min="0.3" max="1" step="0.005">
+        <input type="number" data-p="_view" data-k="groundLine" min="0.3" max="1" step="0.005">
+      </div>
+      <div class="trow">
+        <label data-ja="全体倍率" data-en="Zoom"></label>
+        <input type="range"  data-p="_view" data-k="zoom" min="0.5" max="2" step="0.005">
+        <input type="number" data-p="_view" data-k="zoom" min="0.5" max="2" step="0.005">
+      </div>
+      <div class="trow">
+        <label data-ja="音ぜんぶ" data-en="All audio"></label>
+        <input type="range"  data-p="_view" data-k="audioOffset" min="-4" max="4" step="0.02">
+        <input type="number" data-p="_view" data-k="audioOffset" min="-4" max="4" step="0.02">
+      </div>
+    </div>`;
+
+  body.addEventListener("input", e => {
+    const t = e.target;
+    if (!t.dataset.k && !t.dataset.item && !t.dataset.toff) return;
+    const v = parseFloat(t.value);
+    if (!isFinite(v)) return;
+    let audioChanged = false;
+    if (t.dataset.toff){
+      ITEM_BY_KEY[t.dataset.toff].tOffset[t.dataset.p] = v; audioChanged = true;
+    } else if (t.dataset.item){
+      ITEM_BY_KEY[t.dataset.item].dy[t.dataset.p] = v;
+    } else if (t.dataset.p === "_view"){
+      CONFIG.view[t.dataset.k] = v;
+      if (t.dataset.k === "audioOffset") audioChanged = true;
+    } else {
+      CONFIG.places[t.dataset.p].layout[t.dataset.k] = v;
+      // 横の位置や倍率が変わると、要素の音が鳴る時刻も変わる
+      if (t.dataset.k === "dx" || t.dataset.k === "scale") audioChanged = true;
+    }
+    syncTuneInputs(t);
+    measure(); draw();
+    if (audioChanged) restartAudioSoon();
+  });
+
+  $("#tuneCopy").addEventListener("click", async () => {
+    try{ await navigator.clipboard.writeText($("#tuneOut").value); }
+    catch(_){ $("#tuneOut").select(); document.execCommand("copy"); }
+    $("#tuneCopy").textContent = I18N[state.lang].tuneCopied;
+    setTimeout(() => { $("#tuneCopy").textContent = I18N[state.lang].tuneCopy; }, 1400);
+  });
+  $("#tuneReset").addEventListener("click", () => {
+    for (const p of PLACES) Object.assign(CONFIG.places[p].layout, DEFAULT_LAYOUT[p]);
+    for (const it of ITEMS){
+      Object.assign(it.dy, DEFAULT_ITEM_DY[it.key]);
+      Object.assign(it.tOffset, DEFAULT_ITEM_T[it.key]);
+    }
+    syncTuneInputs(); measure(); draw(); restartAudioSoon();
+  });
+  syncTuneInputs();
+}
+
+let restartTimer = 0;
+function restartAudioSoon(){
+  clearTimeout(restartTimer);
+  restartTimer = setTimeout(() => { if (state.playing) startPlayback(clock.pos()); }, 220);
+}
+
+function syncTuneInputs(skip){
+  document.querySelectorAll("#tuneBody input").forEach(inp => {
+    if (inp === skip) return;
+    const v = inp.dataset.toff      ? ITEM_BY_KEY[inp.dataset.toff].tOffset[inp.dataset.p]
+            : inp.dataset.item        ? ITEM_BY_KEY[inp.dataset.item].dy[inp.dataset.p]
+            : inp.dataset.p === "_view" ? CONFIG.view[inp.dataset.k]
+            : CONFIG.places[inp.dataset.p].layout[inp.dataset.k];
+    inp.value = String(v);
+  });
+  const r = n => Math.round(n * 1000) / 1000;
+  const lines = PLACES.map(p => {
+    const L = CONFIG.places[p].layout;
+    return `// CONFIG.places.${p} の中\nlayout:{ ground:${r(L.ground)}, scale:${r(L.scale)},`
+         + ` dy:${Math.round(L.dy)}, dx:${Math.round(L.dx)},`
+         + ` elementScale:${r(L.elementScale || 1)} },`;
+  }).join("\n");
+  const itemLines = ITEMS.map(it =>
+    `${it.key}:  dy:{ ` + PLACES.map(p => `${p}:${Math.round(it.dy[p])}`).join(", ") + ` },`
+    + `  tOffset:{ ` + PLACES.map(p => `${p}:${r(it.tOffset[p])}`).join(", ") + ` },`).join("\n");
+  $("#tuneOut").value =
+    `// CONFIG.view を置き換え\nview:{ reference:"${CONFIG.view.reference}",`
+  + ` groundLine:${r(CONFIG.view.groundLine)}, zoom:${r(CONFIG.view.zoom)},`
+  + ` audioOffset:${r(CONFIG.view.audioOffset || 0)} },\n\n` + lines
+  + `\n\n// CONFIG.items の各行\n` + itemLines;
+}
+
+function setLang(lang){
+  state.lang = lang;
+  const t = I18N[lang];
+  document.documentElement.lang = lang;
+  document.querySelectorAll("[data-i18n]").forEach(e => { if (t[e.dataset.i18n]) e.textContent = t[e.dataset.i18n]; });
+  document.querySelectorAll("[data-i18n-title]").forEach(e => {
+    const v = t[e.dataset.i18nTitle]; if (v){ e.title = v; e.setAttribute("aria-label", v); }
+  });
+  document.querySelectorAll("[data-ja]").forEach(e => { e.textContent = lang === "ja" ? e.dataset.ja : e.dataset.en; });
+  $("#langJa").setAttribute("aria-pressed", String(lang === "ja"));
+  $("#langEn").setAttribute("aria-pressed", String(lang === "en"));
+  $("#uiBtn").title = document.body.classList.contains("ui-hidden") ? t.showUi : t.hideUi;
+  paintMini();
+  setMuted(state.muted);
+  syncTransport(); showDiag();
+}
+
+function showDiag(){
+  const box = $("#diag");
+  if (!missing.length){ box.innerHTML = ""; return; }
+  const uniq = [...new Set(missing)];
+  box.innerHTML = `<b>${I18N[state.lang].diagTitle} (${uniq.length})</b>` + uniq.join("<br>");
+}
+
+/* ==================================================================
+   入力
+   ================================================================== */
+function wireUI(){
+  $("#playBtn").addEventListener("click", () => state.playing ? pause() : play());
+  $("#stopBtn").addEventListener("click", stop);
+  $("#vol").addEventListener("input", e => {
+    state.volume = parseFloat(e.target.value);
+    if (state.volume > 0 && state.muted) setMuted(false); else audio.applyVolume();
+  });
+  $("#muteBtn").addEventListener("click", () => setMuted(!state.muted));
+  $("#markBtn").addEventListener("click", toggleMarks);
+  $("#langJa").addEventListener("click", () => setLang("ja"));
+  $("#langEn").addEventListener("click", () => setLang("en"));
+  $("#infoBtn").addEventListener("click", () => openSheet(true));
+  $("#sheetClose").addEventListener("click", () => openSheet(false));
+  $("#sheet").addEventListener("click", e => { if (e.target.id === "sheet") openSheet(false); });
+  $("#uiBtn").addEventListener("click", toggleUI);
+  $("#fsBtn").addEventListener("click", toggleFullscreen);
+
+  const dragSeek = (node, toTime) => {
+    let on = false;
+    node.addEventListener("pointerdown", e => { on = true; node.setPointerCapture(e.pointerId); toTime(e.clientX); });
+    node.addEventListener("pointermove", e => { if (on) toTime(e.clientX); });
+    node.addEventListener("pointerup",     () => { on = false; });
+    node.addEventListener("pointercancel", () => { on = false; });
+  };
+
+  // 下のバー：曲の時間で移動
+  dragSeek($("#bar"), x => {
+    const r = $("#bar").getBoundingClientRect();
+    seek(clamp((x - r.left) / r.width, 0, 1) * loopLen());
+  });
+  // 右上のミニディスプレイ：通りの場所で移動
+  dragSeek($("#miniStrip"), x => {
+    const r = $("#miniStrip").getBoundingClientRect();
+    const total = layers.box[state.bg] ? layers.box[state.bg].w : minW;
+    const frac = clamp((x - r.left) / r.width, 0, 1);
+    seek(clamp(frac * total / minW, 0, 1) * loopLen());
+  });
+
+  $("#bar").addEventListener("keydown", e => {
+    if (e.key === "ArrowLeft"){  seek(clock.pos() - loopLen()/40); e.preventDefault(); }
+    if (e.key === "ArrowRight"){ seek(clock.pos() + loopLen()/40); e.preventDefault(); }
+  });
+
+  let layoutFrame = 0;
+  function resizeStage(){
+    cancelAnimationFrame(layoutFrame);
+    layoutFrame = requestAnimationFrame(() => { measure(); draw(); });
+  }
+  window.addEventListener("resize", resizeStage);
+  window.visualViewport?.addEventListener("resize", resizeStage);
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) pause();
+  });
+
+  document.addEventListener("keydown", e => {
+    if (e.target.matches("input,select,textarea")) return;
+    const k = e.key.toLowerCase();
+    if (e.target.tagName === "BUTTON" && (k === " " || k === "enter")) return;
+    if (k === " " || e.code === "Space"){ e.preventDefault(); state.playing ? pause() : play(); return; }
+    if (k === "escape"){ openSheet(false); return; }
+    const n = parseInt(k, 10);
+    if (n >= 1 && n <= ITEMS.length){
+      const i = n - 1;
+      state.items[i] = PLACES[(PLACES.indexOf(state.items[i]) + 1) % PLACES.length];
+      applyLayers(); audio.mix(); measure(); draw(); return;
+    }
+    if (k === "b"){ state.bg = PLACES[(PLACES.indexOf(state.bg) + 1) % PLACES.length];
+                    applyLayers(); audio.mix(); measure(); draw(); return; }
+    if (k === "s"){ setSpeed((state.speed + 1) % CONFIG.speeds.length); return; }
+    if (k === "a"){
+      const modes = [...$("#soundMode").querySelectorAll("button:enabled")];
+      const i = modes.findIndex(b => b.dataset.sound === state.sound);
+      setSoundMode(modes[(i + 1) % modes.length].dataset.sound); return;
+    }
+    if (k === "h"){ toggleUI(); return; }
+    if (k === "g"){ document.body.classList.toggle("tuning"); return; }
+    if (k === "e"){ document.body.classList.toggle("show-eyeline"); return; }
+    if (k === "o"){ toggleMarks(); return; }
+    if (k === "m"){ setMuted(!state.muted); return; }
+    if (k === "l"){ setLang(state.lang === "ja" ? "en" : "ja"); return; }
+    if (k === "i"){ openSheet(!$("#sheet").classList.contains("open")); return; }
+    if (k === "f"){ toggleFullscreen(); return; }
+    if (k === "c"){ document.body.classList.toggle("no-playhead"); return; }
+    if (e.key === "ArrowLeft"){  seek(clock.pos() - loopLen()/20); e.preventDefault(); }
+    if (e.key === "ArrowRight"){ seek(clock.pos() + loopLen()/20); e.preventDefault(); }
+  });
+}
+
+function setMuted(on){
+  state.muted = on;
+  audio.applyVolume();
+  const t = I18N[state.lang], b = $("#muteBtn");
+  b.setAttribute("aria-pressed", String(on));
+  b.title = on ? t.unmute : t.mute;
+  b.setAttribute("aria-label", b.title);
+  $("#muteIcon").innerHTML = on
+    ? '<path d="M4 9.5h3.5L12 5.5v13L7.5 14.5H4z"/><path d="M16.5 9.5l5 5M21.5 9.5l-5 5"/>'
+    : '<path d="M4 9.5h3.5L12 5.5v13L7.5 14.5H4z"/><path d="M16 9.2a4 4 0 0 1 0 5.6"/>';
+}
+
+function toggleMarks(){
+  const on = document.body.classList.toggle("marks-on");
+  $("#markBtn").setAttribute("aria-pressed", String(on));
+  if (!on) for (const m of marks.active){ m.hot = false; m.d.classList.remove("hot"); }
+  else draw();
+}
+
+function openSheet(on){
+  $("#sheet").classList.toggle("open", on);
+  if (on) $("#sheetClose").focus();
+}
+function toggleUI(){
+  const hidden = document.body.classList.toggle("ui-hidden");
+  $("#uiBtn").setAttribute("aria-pressed", String(hidden));
+  $("#uiBtn").title = I18N[state.lang][hidden ? "showUi" : "hideUi"];
+}
+async function toggleFullscreen(){
+  const d = document.documentElement;
+  try{
+    if (!document.fullscreenElement && !document.webkitFullscreenElement)
+      await (d.requestFullscreen?.() ?? d.webkitRequestFullscreen?.());
+    else
+      await (document.exitFullscreen?.() ?? document.webkitExitFullscreen?.());
+  }catch(_){}
+}
+
+/* ==================================================================
+   起動
+   ================================================================== */
+(async function boot(){
+  $("#bootArt").style.backgroundImage = `url("${DIR}${CONFIG.naming.uiImage}")`;
+
+  buildChannels(); buildSpeeds(); buildSoundModes(); buildPresets(); buildPlaces(); buildTune();
+  setLang(state.lang); updateSpeedUI(); updateSoundUI(); wireUI(); wireLatency();
+  buildLayers(); cacheEls(); buildMarks(); measure(); applyLayers();
+  if (PARAMS.get("tune") === "1") document.body.classList.add("tuning", "show-eyeline");
+
+  const audioOk = await audio.init();
+  try{
+    if (audio.mode !== "webaudio") throw new Error("Web Audio required");
+    await StreetScore.load();
+  } catch(_){
+    $("#soundMode button[data-sound=score]").disabled = true;
+    if (audio.mode === "webaudio") missing.push("score/score.csv");
+    if (state.sound === "score") state.sound = audio.mode === "element" ? "mp3" : "ensemble";
+    updateSoundUI();
+  }
+  const total = document.querySelectorAll("#track img").length + (audioOk ? audio.tracks().length : 0);
+  let done = 0;
+  const step = () => { done++; $("#bootBar").style.width = Math.round(done / total * 100) + "%"; };
+
+  $("#bootNote").textContent = I18N[state.lang].loading;
+  await loadImages(step);
+
+  for (const p of PLACES){
+    const im = layers.bg[p];
+    if (im.naturalWidth && im.naturalHeight) layers.aspect[p] = im.naturalWidth / im.naturalHeight;
+  }
+  measure();
+
+  if (audioOk) await audio.loadSpeed(0, step);
+  computeWave(); layoutWave();
+
+  $("#bootBar").style.width = "100%";
+  $("#bootNote").textContent = !audio.hasAudio() ? I18N[state.lang].silent
+    : (audio.mode === "element" ? I18N[state.lang].fileWarn : "");
+  showDiag(); draw();
+
+  const begin = async muted => {
+    setMuted(muted);
+    await play();
+    if (!state.playing) return;
+    $("#boot").classList.add("gone");
+    setTimeout(() => $("#boot")?.remove(), 600);
+  };
+  $("#startBtn").classList.add("ready");
+  $("#startMuted").classList.add("ready");
+  $("#startBtn").addEventListener("click", () => begin(false));
+  $("#startMuted").addEventListener("click", () => begin(true));
+})();
+</script>
+</body>
+</html>
